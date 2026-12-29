@@ -1,0 +1,176 @@
+{
+  "name": "flex_generator",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "type"
+            },
+            {
+              "name": "user_id"
+            },
+            {
+              "name": "data",
+              "type": "object"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        528,
+        240
+      ],
+      "id": "960a11db-d632-5a46-b446-98e06c3550db",
+      "name": "接收 AI 呼叫"
+    },
+    {
+      "parameters": {
+        "jsCode": "// flex_generator：依type組出對應的卡片，下一個節點負責送出\nconst input = $('接收 AI 呼叫').first().json;\nconst type = input.type;\nconst data = input.data || {};\nconst userId = input.user_id || data.user_id;\n\nif (!userId) {\n  throw new Error('缺少 user_id，無法推送');\n}\n\n// ===== 色票 =====\nconst COLORS = {\n  primary: '#2D3748', accent: '#06B6D4', pink: '#EC4899',\n  purple: '#8B5CF6', gold: '#F59E0B', success: '#10B981',\n  danger: '#EF4444', gray: '#9CA3AF', light: '#F9FAFB', text: '#1F2937'\n};\nconst SERVICE_COLORS = { '洗': '#06B6D4', '剪': '#3B82F6', '染': '#EC4899', '燙': '#F59E0B', '護': '#10B981' };\nfunction getServiceColor(name) {\n  for (const [k, c] of Object.entries(SERVICE_COLORS)) if (name.includes(k)) return c;\n  return COLORS.primary;\n}\n\n// ===== 工具 =====\nfunction infoRow(label, value, valueColor = '#1F2937', bold = false) {\n  return {\n    type: 'box', layout: 'horizontal',\n    contents: [\n      { type: 'text', text: label, size: 'sm', color: '#9CA3AF', flex: 2 },\n      { type: 'text', text: String(value), size: 'sm', color: valueColor, weight: bold ? 'bold' : 'regular', align: 'end', flex: 3, wrap: true }\n    ]\n  };\n}\nfunction addHoursToTime(timeStr, hours) {\n  const [h, m] = timeStr.split(':').map(Number);\n  const total = h * 60 + m + hours * 60;\n  const nh = Math.floor(total / 60), nm = Math.round(total % 60);\n  return String(nh).padStart(2, '0') + ':' + String(nm).padStart(2, '0');\n}\n\n// ===== 1. 空檔卡 =====\nfunction availabilityCard(d) {\n  const slots = (d.slots || []).slice(0, 6);\n  const rows = [];\n  for (let i = 0; i < slots.length; i += 2) {\n    const row = { type: 'box', layout: 'horizontal', spacing: 'sm', margin: 'sm', contents: [] };\n    for (let j = i; j < Math.min(i + 2, slots.length); j++) {\n      const s = slots[j];\n      const pd = `action=confirm_booking&date=${d.date}&time=${s.start}&service=${encodeURIComponent(d.service_name)}&duration=${d.duration_hours}&price=${d.price}&revisit=${d.revisit_days || 0}`;\n      row.contents.push({\n        type: 'button', style: 'secondary', height: 'sm', flex: 1,\n        action: { type: 'postback', label: s.start, data: pd, displayText: `我要約 ${d.date_label} ${s.start}` }\n      });\n    }\n    if (row.contents.length === 1) row.contents.push({ type: 'filler' });\n    rows.push(row);\n  }\n  return {\n    type: 'bubble', size: 'mega',\n    header: {\n      type: 'box', layout: 'vertical', paddingAll: '20px', backgroundColor: getServiceColor(d.service_name),\n      contents: [\n        { type: 'text', text: '可預約', color: '#FFFFFF', size: 'xs', weight: 'bold' },\n        { type: 'text', text: d.service_name, color: '#FFFFFF', size: 'xxl', weight: 'bold', margin: 'sm' },\n        { type: 'text', text: `約 ${d.duration_hours} 小時 · NT$ ${d.price}`, color: '#FFFFFF', size: 'sm', margin: 'xs' }\n      ]\n    },\n    body: {\n      type: 'box', layout: 'vertical', spacing: 'md', paddingAll: '16px',\n      contents: [\n        { type: 'text', text: `${d.date_label} 可約時段`, size: 'sm', color: COLORS.gray, weight: 'bold' },\n        ...rows\n      ]\n    },\n    footer: {\n      type: 'box', layout: 'horizontal', spacing: 'sm', paddingAll: '12px',\n      contents: [{\n        type: 'button', style: 'link', height: 'sm', flex: 1,\n        action: { type: 'message', label: '改選其他日期', text: '我想改其他日期' }\n      }]\n    }\n  };\n}\n\n// ===== 2. 預約確認卡 =====\nfunction bookingConfirmCard(d) {\n  const endTime = addHoursToTime(d.time, d.duration_hours);\n  const cd = `action=confirm_booking&service=${encodeURIComponent(d.service_name)}&date=${d.date}&time=${d.time}&duration=${d.duration_hours}&price=${d.price}&revisit=${d.revisit_days || 0}`;\n  return {\n    type: 'bubble', size: 'mega',\n    body: {\n      type: 'box', layout: 'vertical', paddingAll: '20px',\n      contents: [\n        {\n          type: 'box', layout: 'vertical', alignItems: 'center',\n          contents: [\n            {\n              type: 'box', layout: 'vertical', width: '56px', height: '56px', cornerRadius: '28px',\n              backgroundColor: COLORS.accent, justifyContent: 'center', alignItems: 'center',\n              contents: [{ type: 'text', text: '✓', color: '#FFFFFF', size: 'xxl', weight: 'bold' }]\n            },\n            { type: 'text', text: '確認您的預約', weight: 'bold', size: 'xl', margin: 'md', color: COLORS.text },\n            { type: 'text', text: '請確認以下資訊無誤', size: 'sm', color: COLORS.gray, margin: 'xs' }\n          ]\n        },\n        {\n          type: 'box', layout: 'vertical', margin: 'lg', paddingAll: '12px',\n          backgroundColor: COLORS.light, cornerRadius: '8px', spacing: 'sm',\n          contents: [\n            infoRow('服務', d.service_name),\n            infoRow('日期', d.date_label),\n            infoRow('時間', `${d.time} - ${endTime}`),\n            infoRow('費用', `NT$ ${d.price}`, COLORS.danger, true)\n          ]\n        }\n      ]\n    },\n    footer: {\n      type: 'box', layout: 'horizontal', spacing: 'sm', paddingAll: '12px',\n      contents: [\n        {\n          type: 'button', style: 'secondary', height: 'sm', flex: 1,\n          action: { type: 'postback', label: '取消', data: 'action=cancel_selection', displayText: '再看看' }\n        },\n        {\n          type: 'button', style: 'primary', color: COLORS.accent, height: 'sm', flex: 2,\n          action: { type: 'postback', label: '確認預約', data: cd, displayText: '確認預約' }\n        }\n      ]\n    }\n  };\n}\n\n// ===== 3. 預約成功卡（加入會員資料引導）=====\nfunction bookingSuccessCard(d) {\n  return {\n    type: 'bubble', size: 'mega',\n    body: {\n      type: 'box', layout: 'vertical', paddingAll: '20px',\n      contents: [\n        {\n          type: 'box', layout: 'vertical', alignItems: 'center',\n          contents: [\n            { type: 'text', text: '🎉', size: '3xl', align: 'center' },\n            { type: 'text', text: '預約成功！', weight: 'bold', size: 'xl', margin: 'md', color: COLORS.success },\n            { type: 'text', text: '期待為您服務 ❤️', size: 'sm', color: COLORS.gray, margin: 'xs' }\n          ]\n        },\n        {\n          type: 'box', layout: 'vertical', margin: 'lg', paddingAll: '12px',\n          backgroundColor: COLORS.light, cornerRadius: '8px', spacing: 'sm',\n          contents: [\n            { type: 'text', text: '預約詳情', size: 'xs', color: COLORS.gray, weight: 'bold' },\n            infoRow('服務', d.service_name),\n            infoRow('時間', `${d.date_label} ${d.time}`),\n            infoRow('費用', `NT$ ${d.price}`, COLORS.danger, true)\n          ]\n        },\n        {\n          type: 'box', layout: 'vertical', margin: 'md', paddingAll: '14px',\n          backgroundColor: '#FEF3C7', cornerRadius: '8px',\n          borderWidth: '1px', borderColor: '#F59E0B',\n          contents: [\n            { type: 'text', text: '🎂 還差一步！', weight: 'bold', size: 'sm', color: '#92400E' },\n            { type: 'text', text: '填寫會員資料，生日當月享護髮優惠', size: 'xs', color: '#B45309', wrap: true, margin: 'xs' }\n          ]\n        }\n      ]\n    },\n    footer: {\n      type: 'box', layout: 'vertical', paddingAll: '12px',\n      contents: [\n        {\n          type: 'button', style: 'primary', color: '#EC4899', height: 'sm',\n          action: {\n            type: 'message',\n            label: '📝 填寫會員資料',\n            text: '姓名：\\n電話：\\n生日：'\n          }\n        }\n      ]\n    }\n  };\n}\n\n// ===== 4. 服務菜單 分類 Carousel =====\nfunction serviceMenuCarousel(d) {\n  // AI沒把服務清單傳進來時，自己從試算表補（不依賴AI呼叫工具的順序）\n  let services = (d.services || d.all_services || []);\n  if (!services.length) {\n    services = $('讀取服務設定').all().map(i => i.json)\n      .filter(r => r['服務名稱'])\n      .map(r => ({ name: r['服務名稱'], price: String(r['價格']).replace(/[^\\d.]/g, ''), hours: r['預估時數'] }));\n  }\n  const CAT_DEF = [\n    { key: '✂️ 剪髮造型', color: '#3B82F6' },\n    { key: '🎨 染髮', color: '#EC4899' },\n    { key: '🌀 燙髮', color: '#F59E0B' },\n    { key: '💧 護髮調理', color: '#10B981' },\n    { key: '🌱 頭皮養護', color: '#06B6D4' },\n    { key: '💆 SPA', color: '#8B5CF6' },\n    { key: '🚿 洗髮', color: '#0EA5E9' },\n    { key: '其他', color: '#6B7280' }\n  ];\n  function classify(name) {\n    if (name.includes('燙染前中')) return '🌀 燙髮';\n    if (name.includes('染') || name.includes('黑曜光')) return '🎨 染髮';\n    if (name.includes('燙') || name.includes('矯正')) return '🌀 燙髮';\n    if (name.includes('SPA') || name.includes('按摩')) return '💆 SPA';\n    if (name.includes('頭皮') || name.includes('育髮') || name.includes('蘊髮')) return '🌱 頭皮養護';\n    if (name.includes('護') || name.includes('膜') || name.includes('調理')) return '💧 護髮調理';\n    if (name.includes('洗')) return '🚿 洗髮';\n    if (name.includes('剪') || name.includes('造型')) return '✂️ 剪髮造型';\n    return '其他';\n  }\n  const groups = {};\n  CAT_DEF.forEach(c => groups[c.key] = []);\n  services.forEach(s => groups[classify(s.name)].push(s));\n  const bubbles = [];\n  CAT_DEF.forEach(cat => {\n    const list = groups[cat.key];\n    if (list.length === 0) return;\n    const rows = [];\n    list.forEach((s, idx) => {\n      if (idx > 0) rows.push({ type: 'separator', color: '#F3F4F6', margin: 'md' });\n      rows.push({\n        type: 'box', layout: 'vertical', spacing: 'xs', margin: 'md',\n        contents: [\n          { type: 'box', layout: 'horizontal', spacing: 'sm', contents: [\n            { type: 'text', text: s.name, weight: 'bold', size: 'sm', color: '#1F2937', flex: 5, wrap: true },\n            { type: 'text', text: 'NT$ ' + s.price, size: 'sm', color: COLORS.danger, weight: 'bold', align: 'end', flex: 3 }\n          ]},\n          { type: 'box', layout: 'horizontal', spacing: 'sm', contents: [\n            { type: 'text', text: '⏱ 約 ' + s.hours + ' 小時', size: 'xs', color: '#9CA3AF', flex: 1, gravity: 'center' },\n            { type: 'button', style: 'link', height: 'sm', gravity: 'center',\n              action: { type: 'message', label: '預約 →', text: '我要預約 ' + s.name }\n            }\n          ]}\n        ]\n      });\n    });\n    bubbles.push({\n      type: 'bubble', size: 'mega',\n      header: {\n        type: 'box', layout: 'horizontal', paddingAll: '16px', backgroundColor: cat.color, alignItems: 'center',\n        contents: [\n          { type: 'text', text: cat.key, color: '#FFFFFF', weight: 'bold', size: 'lg', flex: 1 },\n          { type: 'text', text: list.length + ' 項', color: '#FFFFFF', size: 'xs', align: 'end' }\n        ]\n      },\n      body: {\n        type: 'box', layout: 'vertical', paddingAll: '12px', contents: rows\n      }\n    });\n  });\n  return { type: 'carousel', contents: bubbles };\n}\n\n\n// ===== 5. 活動優惠 Carousel =====\nfunction promotionsCarousel(d) {\n  const bubbles = (d.promotions || []).slice(0, 10).map(p => ({\n    type: 'bubble', size: 'mega',\n    header: {\n      type: 'box', layout: 'vertical', paddingAll: '16px', backgroundColor: COLORS.gold,\n      contents: [\n        { type: 'text', text: '🎁 限時優惠', color: '#FFFFFF', size: 'xs', weight: 'bold' },\n        { type: 'text', text: p.name, color: '#FFFFFF', size: 'xl', weight: 'bold', margin: 'sm', wrap: true }\n      ]\n    },\n    body: {\n      type: 'box', layout: 'vertical', paddingAll: '16px', spacing: 'md',\n      contents: [\n        { type: 'text', text: p.discount || '', weight: 'bold', size: 'lg', color: COLORS.danger },\n        { type: 'text', text: p.description || '', size: 'sm', color: COLORS.text, wrap: true },\n        { type: 'separator', margin: 'md' },\n        infoRow('適用', p.applicable || ''),\n        infoRow('截止', p.end_date || '')\n      ]\n    },\n    footer: {\n      type: 'box', layout: 'vertical', paddingAll: '12px',\n      contents: [{\n        type: 'button', style: 'primary', color: COLORS.gold, height: 'sm',\n        action: { type: 'message', label: '我要預約', text: `我要預約${p.applicable || ''}` }\n      }]\n    }\n  }));\n  return { type: 'carousel', contents: bubbles };\n}\n\n\n// ===== 6. 歡迎卡（新客戶資料收集）=====\nfunction welcomeCard(d) {\n  const greeting = d.customer_name || '新朋友';\n  return {\n    type: 'bubble', size: 'mega',\n    header: {\n      type: 'box', layout: 'vertical', paddingAll: '20px', backgroundColor: '#EC4899',\n      contents: [\n        { type: 'text', text: '🎉 歡迎加入', color: '#FFFFFF', size: 'sm', weight: 'bold' },\n        { type: 'text', text: '沙龍 會員', color: '#FFFFFF', size: 'xxl', weight: 'bold', margin: 'xs' }\n      ]\n    },\n    body: {\n      type: 'box', layout: 'vertical', paddingAll: '16px', spacing: 'md',\n      contents: [\n        {\n          type: 'box', layout: 'vertical', paddingAll: '12px',\n          backgroundColor: '#FEF3C7', cornerRadius: '8px',\n          contents: [\n            { type: 'text', text: '✨ 會員獨享', weight: 'bold', size: 'sm', color: '#92400E' },\n            { type: 'text', text: '🎂 生日當月享護髮優惠', size: 'sm', color: '#92400E', margin: 'sm', wrap: true },\n            { type: 'text', text: '💬 專屬預約/回訪提醒', size: 'sm', color: '#92400E', margin: 'xs' }\n          ]\n        },\n        { type: 'separator', margin: 'md' },\n        { type: 'text', text: '填寫會員資料', weight: 'bold', size: 'md', color: '#1F2937', margin: 'md' },\n        { type: 'text', text: '點下方按鈕複製範本，改成您的資料後傳送即可 🙌', size: 'xs', color: '#6B7280', wrap: true },\n        {\n          type: 'box', layout: 'vertical', paddingAll: '12px',\n          backgroundColor: '#F3F4F6', cornerRadius: '8px', margin: 'md',\n          contents: [\n            { type: 'text', text: '姓名：王小明', size: 'xs', color: '#374151' },\n            { type: 'text', text: '電話：0912-345-678', size: 'xs', color: '#374151', margin: 'xs' },\n            { type: 'text', text: '生日：05/20', size: 'xs', color: '#374151', margin: 'xs' }\n          ]\n        }\n      ]\n    },\n    footer: {\n      type: 'box', layout: 'vertical', spacing: 'sm', paddingAll: '12px',\n      contents: [\n        {\n          type: 'button', style: 'primary', color: '#EC4899', height: 'sm',\n          action: {\n            type: 'message',\n            label: '📋 複製範本到對話框',\n            text: '姓名：\\n電話：\\n生日：'\n          }\n        },\n        { type: 'text', text: '您也可以直接輸入，AI 會自動辨識 💡', size: 'xxs', color: '#9CA3AF', align: 'center', margin: 'xs' }\n      ]\n    }\n  };\n}\n\n\n// ===== 7. 功能選單 /help =====\nfunction helpMenuCard(d) {\n  function makeBtn(label, text, color) {\n    return {\n      type: 'button', style: 'primary', height: 'sm', flex: 1, color: color,\n      action: { type: 'message', label: label, text: text }\n    };\n  }\n  return {\n    type: 'bubble', size: 'mega',\n    header: {\n      type: 'box', layout: 'vertical', paddingAll: '20px', backgroundColor: '#2D3748',\n      contents: [\n        { type: 'text', text: '✨ 沙龍 AI 助手', color: '#FFFFFF', size: 'sm', weight: 'bold' },\n        { type: 'text', text: '功能選單', color: '#FFFFFF', size: 'xl', weight: 'bold', margin: 'xs' }\n      ]\n    },\n    body: {\n      type: 'box', layout: 'vertical', paddingAll: '16px', spacing: 'md',\n      contents: [\n        { type: 'text', text: '點擊下方功能，或直接告訴我您的需求 💬', size: 'xs', color: '#6B7280', wrap: true },\n        {\n          type: 'box', layout: 'horizontal', spacing: 'sm', margin: 'md',\n          contents: [\n            makeBtn('📅 查空檔預約', '我想預約', '#06B6D4'),\n            makeBtn('💇 看服務', '你們有什麼服務', '#3B82F6')\n          ]\n        },\n        {\n          type: 'box', layout: 'horizontal', spacing: 'sm',\n          contents: [\n            makeBtn('🎁 活動優惠', '有什麼活動', '#F59E0B'),\n            makeBtn('📝 填會員資料', '姓名：\\n電話：\\n生日：', '#EC4899')\n          ]\n        },\n        {\n          type: 'box', layout: 'horizontal', spacing: 'sm',\n          contents: [\n            makeBtn('👤 我的資料', '查我的會員資料', '#8B5CF6'),\n            makeBtn('❌ 取消預約', '我要取消預約', '#6B7280')\n          ]\n        },\n        { type: 'separator', margin: 'md' },\n        { type: 'text', text: '💬 找真人客服', weight: 'bold', size: 'sm', color: '#1F2937', margin: 'md' },\n        { type: 'text', text: '請直接在聊天室留言，店家看到會回覆您', size: 'xs', color: '#6B7280', wrap: true, margin: 'xs' }\n      ]\n    },\n    footer: {\n      type: 'box', layout: 'vertical', paddingAll: '12px',\n      contents: [\n        { type: 'text', text: '輸入 /help 隨時叫出此選單', size: 'xxs', color: '#9CA3AF', align: 'center' }\n      ]\n    }\n  };\n}\n\n\n// ===== 8. 會員資料卡 =====\nfunction bookingHistoryCard(d) {\n  return {\n    type: 'bubble', size: 'mega',\n    header: {\n      type: 'box', layout: 'vertical', paddingAll: '20px', backgroundColor: COLORS.purple,\n      contents: [\n        { type: 'text', text: '👤 會員資料', color: '#FFFFFF', size: 'sm', weight: 'bold' },\n        { type: 'text', text: d.customer_name || d.line_name || '尊貴的客戶', color: '#FFFFFF', size: 'xxl', weight: 'bold', margin: 'xs' }\n      ]\n    },\n    body: {\n      type: 'box', layout: 'vertical', paddingAll: '16px', spacing: 'sm',\n      contents: [\n        infoRow('LINE名稱', d.line_name || '─'),\n        infoRow('手機號碼', d.phone || '尚未填寫'),\n        infoRow('生日', d.birthday || '尚未填寫'),\n        { type: 'separator', margin: 'md' },\n        infoRow('上次服務', d.last_service || '無紀錄'),\n        infoRow('上次來店', d.last_visit || '無紀錄'),\n        infoRow('下次回訪', d.next_revisit || '無', COLORS.accent),\n        infoRow('首次來店', d.first_visit || '─')\n      ]\n    },\n    footer: {\n      type: 'box', layout: 'vertical', paddingAll: '12px',\n      contents: [{\n        type: 'button', style: 'primary', color: COLORS.purple, height: 'sm',\n        action: { type: 'message', label: '📅 立即預約', text: '我想預約' }\n      }]\n    }\n  };\n}\n\n// ===== 9. 日期選擇卡（查空檔入口）=====\nfunction datePickerCard(d) {\n  const dayLabels = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];\n  const base = DateTime.now().setZone('Asia/Taipei').startOf('day');\n  const days = [];\n  for (let i = 0; i < 8; i++) {\n    const dt = base.plus({ days: i });\n    const dowJS = dt.weekday === 7 ? 0 : dt.weekday;\n    const dateShort = dt.month + '/' + dt.day;\n    const dayName = dayLabels[dowJS];\n    const isClosed = dt.weekday === 1;\n    let topLabel, bottomLabel;\n    if (i === 0) { topLabel = '今天'; bottomLabel = dateShort + '(' + dayName + ')'; }\n    else if (i === 1) { topLabel = '明天'; bottomLabel = dateShort + '(' + dayName + ')'; }\n    else if (i === 2) { topLabel = '後天'; bottomLabel = dateShort + '(' + dayName + ')'; }\n    else { topLabel = dateShort; bottomLabel = isClosed ? '週一公休' : dayName; }\n    days.push({ dateShort, dayName, isClosed, topLabel, bottomLabel });\n  }\n  const rows = [];\n  for (let i = 0; i < days.length; i += 2) {\n    const row = { type: 'box', layout: 'horizontal', spacing: 'sm', margin: i === 0 ? 'none' : 'sm', contents: [] };\n    for (let j = i; j < Math.min(i + 2, days.length); j++) {\n      const day = days[j];\n      const cell = day.isClosed ? {\n        type: 'box', layout: 'vertical', flex: 1, paddingAll: '10px',\n        backgroundColor: '#F3F4F6', cornerRadius: '6px',\n        contents: [\n          { type: 'text', text: day.topLabel, size: 'xs', color: '#9CA3AF', align: 'center' },\n          { type: 'text', text: day.bottomLabel, size: 'sm', color: '#9CA3AF', align: 'center', weight: 'bold', margin: 'xs' }\n        ]\n      } : {\n        type: 'box', layout: 'vertical', flex: 1, paddingAll: '10px',\n        borderWidth: '0.5px', borderColor: '#E5E7EB', cornerRadius: '6px',\n        action: { type: 'message', label: day.topLabel, text: '我想預約 ' + day.dateShort + '(' + day.dayName + ')' + (d.service_name ? ' ' + d.service_name : '') },\n        contents: [\n          { type: 'text', text: day.topLabel, size: 'xs', color: '#6B7280', align: 'center' },\n          { type: 'text', text: day.bottomLabel, size: 'sm', color: '#1F2937', align: 'center', weight: 'bold', margin: 'xs' }\n        ]\n      };\n      row.contents.push(cell);\n    }\n    if (row.contents.length === 1) row.contents.push({ type: 'filler' });\n    rows.push(row);\n  }\n  return {\n    type: 'bubble', size: 'mega',\n    header: {\n      type: 'box', layout: 'vertical', paddingAll: '16px', backgroundColor: COLORS.accent,\n      contents: [\n        { type: 'text', text: '📅 查空檔', color: '#FFFFFF', size: 'xs', weight: 'bold' },\n        { type: 'text', text: '想預約哪一天？', color: '#FFFFFF', size: 'xl', weight: 'bold', margin: 'sm' },\n        { type: 'text', text: '點選日期後，再挑想做的服務', color: '#FFFFFF', size: 'xs', margin: 'xs' }\n      ]\n    },\n    body: {\n      type: 'box', layout: 'vertical', paddingAll: '12px', spacing: 'sm', contents: rows\n    },\n    footer: {\n      type: 'box', layout: 'vertical', paddingAll: '12px',\n      contents: [{\n        type: 'button', style: 'link', height: 'sm',\n        action: { type: 'message', label: '輸入其他日期', text: '我想自己選日期' }\n      }]\n    }\n  };\n}\n\n// ===== 分派 =====\nlet contents;\nlet altText;\n\nswitch (type) {\n  case 'availability':\n    contents = availabilityCard(data);\n    altText = `${data.date_label} ${data.service_name}可約時段`;\n    break;\n  case 'booking_confirm':\n    contents = bookingConfirmCard(data);\n    altText = `請確認預約：${data.date_label} ${data.time} ${data.service_name}`;\n    break;\n  case 'booking_success':\n    contents = bookingSuccessCard(data);\n    altText = '預約成功！';\n    break;\n  case 'service_menu':\n    contents = serviceMenuCarousel(data);\n    altText = '服務菜單';\n    break;\n  case 'promotions':\n    contents = promotionsCarousel(data);\n    altText = `進行中的活動優惠`;\n    break;\n  case 'welcome':\n    contents = welcomeCard(data);\n    altText = '歡迎加入 沙龍 會員 🎉';\n    break;\n  case 'help':\n  case 'menu':\n    contents = helpMenuCard(data);\n    altText = '✨ 沙龍 AI 助手 - 功能選單';\n    break;\n  case 'booking_history':\n    contents = bookingHistoryCard(data);\n    altText = `${data.customer_name || '您'}的會員資料`;\n    break;\n  case 'date_picker':\n    contents = datePickerCard(data);\n    altText = '想預約哪一天？';\n    break;\n    default:\n    throw new Error(`未知的 Flex 類型：${type}`);\n}\n\n// ===== 組 LINE Push API Body =====\n// ===== 防呆：卡片沒有內容就改傳一句文字，不讓LINE退件 =====\nconst isEmpty = !contents || (contents.type === 'carousel' && (!contents.contents || contents.contents.length === 0));\nconst pushBody = {\n  to: userId,\n  messages: isEmpty\n    ? [{ type: 'text', text: '目前查不到資料，請直接留言給店家，我們會盡快回覆您 🙏' }]\n    : [{ type: 'flex', altText: altText, contents: contents }]\n};\n\n// 回傳給下一個 HTTP Request 節點使用\nreturn [{\n  json: {\n    push_body: pushBody,\n    user_id: userId,\n    type: type\n  }\n}];\n\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        768,
+        240
+      ],
+      "id": "614a7222-420d-569a-a406-8cd2c0959452",
+      "name": "生成Flex"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.line.me/v2/bot/message/push",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.push_body) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1008,
+        240
+      ],
+      "id": "354a254a-efb6-5d2f-b59c-c2635698b680",
+      "name": "發送到LINE"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "s",
+              "name": "success",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "t",
+              "name": "type",
+              "value": "={{ $('生成Flex').item.json.type }}",
+              "type": "string"
+            },
+            {
+              "id": "m",
+              "name": "message",
+              "value": "Flex 已推送到客戶",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1248,
+        240
+      ],
+      "id": "603735e0-de89-5770-928b-512bf8f733e2",
+      "name": "回傳結果"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/請換成美髮沙龍資料的試算表ID/edit",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "服務設定",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        748,
+        420
+      ],
+      "id": "3609c219-7172-561f-9184-a122207608a2",
+      "name": "讀取服務設定",
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "接收 AI 呼叫": {
+      "main": [
+        [
+          {
+            "node": "讀取服務設定",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "生成Flex": {
+      "main": [
+        [
+          {
+            "node": "發送到LINE",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "發送到LINE": {
+      "main": [
+        [
+          {
+            "node": "回傳結果",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "讀取服務設定": {
+      "main": [
+        [
+          {
+            "node": "生成Flex",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Taipei"
+  },
+  "pinData": {}
+}

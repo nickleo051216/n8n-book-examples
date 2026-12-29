@@ -1,0 +1,235 @@
+{
+  "name": "Threads-Token自動換新",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "daysInterval": 30,
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "4b0af616-7ccc-5bd5-ba76-46a5679a7af6",
+      "name": "每30天執行一次",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/請換成系統設定那份試算表的ID/edit",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "系統設定",
+          "mode": "name"
+        },
+        "options": {},
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "設定項目",
+              "lookupValue": "threads"
+            }
+          ]
+        }
+      },
+      "id": "bb2ac7bb-1568-5811-9292-937568b767a2",
+      "name": "讀Threads Token",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://graph.threads.net/refresh_access_token",
+        "options": {},
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "grant_type",
+              "value": "th_refresh_token"
+            },
+            {
+              "name": "access_token",
+              "value": "={{ $json.token }}"
+            }
+          ]
+        }
+      },
+      "id": "e01e0993-f441-571f-a419-a6f2f2858397",
+      "name": "換新Token",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/請換成系統設定那份試算表的ID/edit",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "系統設定",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "設定項目": "threads",
+            "token": "={{ $json.access_token }}",
+            "更新時間": "={{ $now.setZone('Asia/Taipei').toFormat('yyyy-MM-dd HH:mm') }}"
+          },
+          "matchingColumns": [
+            "設定項目"
+          ],
+          "schema": [
+            {
+              "id": "設定項目",
+              "displayName": "設定項目",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "token",
+              "displayName": "token",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "LINE收件人ID",
+              "displayName": "LINE收件人ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "更新時間",
+              "displayName": "更新時間",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "eb41abd3-d7db-5ece-9bae-470f1fdc7bf2",
+      "name": "寫回系統設定",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.line.me/v2/bot/message/push",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  to: $('讀Threads Token').first().json['LINE收件人ID'],\n  messages: [{ type: 'text', text: '🔑 Threads Token已換新，再用' + Math.floor($('換新Token').first().json.expires_in / 86400) + '天' }]\n}) }}",
+        "options": {}
+      },
+      "id": "4b870825-6595-5b56-aac6-7e2fe7c30533",
+      "name": "LINE OA通知",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "每30天執行一次": {
+      "main": [
+        [
+          {
+            "node": "讀Threads Token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "讀Threads Token": {
+      "main": [
+        [
+          {
+            "node": "換新Token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "換新Token": {
+      "main": [
+        [
+          {
+            "node": "寫回系統設定",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "寫回系統設定": {
+      "main": [
+        [
+          {
+            "node": "LINE OA通知",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Taipei"
+  },
+  "pinData": {}
+}

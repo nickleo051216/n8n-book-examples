@@ -1,0 +1,168 @@
+{
+  "name": "CH06 租屋行情－LINE查詢",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ch06-rent",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "name": "接收訊息",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -224,
+        0
+      ],
+      "id": "3ae99de9-88b2-5009-8aed-be7b38e3ef46"
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "OK",
+        "options": {}
+      },
+      "name": "立刻簽收",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "d80b08ef-b5ab-51ad-ae60-bd9c41fddb3a"
+    },
+    {
+      "parameters": {
+        "jsCode": "// 從LINE事件取出訊息文字，並清成路名\nconst FW = '０１２３４５６７８９';\nconst half = s => [...s].map(c => FW.includes(c) ? String(FW.indexOf(c)) : c).join('');\n\nconst out = [];\nfor (const item of $input.all()) {\n  const events = item.json.body?.events || [];\n  for (const e of events) {\n    if (e.type !== 'message' || e.message?.type !== 'text') continue;\n    let t = half(String(e.message.text || '').trim());\n    const road = t\n      .replace(/台北縣|新北市/, '')              // 縣市不用打，打了也沒關係\n      .replace(/[\\d之．.、\\-]+號.*$/, '')\n      .replace(/\\d+弄.*$/, '')\n      .replace(/\\d+巷.*$/, '')\n      .replace(/[\\d之．.\\-]+$/, '')\n      .trim();\n    out.push({ json: { 原文: t, 路名: road, replyToken: e.replyToken } });\n  }\n}\nreturn out;"
+      },
+      "name": "展開事件",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "2155f340-d3a3-5b9f-aed7-5f94a4884a54"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/請換成你的試算表ID/edit",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "工作表1",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "name": "讀取行情表",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -208,
+        160
+      ],
+      "id": "3b11af2e-9bdf-5bd7-bcf6-1dd2b6861453",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const q = $('展開事件').first().json;\nconst rows = $input.all().map(i => i.json).filter(r => r.路名);\nconst 查無 = '這附近三個月內沒有找到租賃紀錄，可以試試附近比較大的路名。';\nconst f = n => Number(n).toLocaleString('en-US');\nlet msg = 查無;\n\n// 找出使用者那條路的座標，當作起點\nconst self = q.路名 ? rows.find(r => r.路名 === q.路名 || r.路名.endsWith(q.路名)) : null;\n\nif (self) {\n  const R = 6371000, rad = d => d * Math.PI / 180;\n  const lat0 = Number(self.緯度), lon0 = Number(self.經度);\n  const near = [];\n  for (const r of rows) {\n    const la = Number(r.緯度), lo = Number(r.經度);\n    if (!la || !lo) continue;\n    const dp = rad(la - lat0), dl = rad(lo - lon0);\n    const a = Math.sin(dp / 2) ** 2 + Math.cos(rad(lat0)) * Math.cos(rad(la)) * Math.sin(dl / 2) ** 2;\n    if (R * 2 * Math.asin(Math.sqrt(a)) <= 1000) near.push(r);      // 只留一公里以內\n  }\n\n  // 租金從小排到大，取中間一筆\n  const rents = near.map(n => Number(String(n.租金).replace(/,/g, ''))).filter(n => n > 0).sort((a, b) => a - b);\n  if (rents.length) {\n    const mid = rents[Math.floor(rents.length / 2)];\n    msg = self.路名 + '\\n'\n        + '一公里內近期租出去' + rents.length + '筆\\n'\n        + '租金大約' + f(mid) + '元\\n'\n        + '範圍' + f(rents[0]) + '～' + f(rents[rents.length - 1]) + '元';\n  }\n}\n\nreturn [{ json: { replyToken: q.replyToken, 回覆: msg } }];"
+      },
+      "name": "算距離挑最近",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        16,
+        160
+      ],
+      "id": "eb3e4831-652f-54bb-a6ad-4b6debf94f40"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.line.me/v2/bot/message/reply",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({replyToken: $json.replyToken, messages:[{type:'text', text: $json.回覆}]}) }}",
+        "options": {}
+      },
+      "name": "回覆LINE",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        160
+      ],
+      "id": "09446e2a-9161-5ed3-b168-53daf7e706dd"
+    }
+  ],
+  "connections": {
+    "接收訊息": {
+      "main": [
+        [
+          {
+            "node": "立刻簽收",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "立刻簽收": {
+      "main": [
+        [
+          {
+            "node": "展開事件",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "展開事件": {
+      "main": [
+        [
+          {
+            "node": "讀取行情表",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "讀取行情表": {
+      "main": [
+        [
+          {
+            "node": "算距離挑最近",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "算距離挑最近": {
+      "main": [
+        [
+          {
+            "node": "回覆LINE",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Taipei"
+  },
+  "pinData": {}
+}

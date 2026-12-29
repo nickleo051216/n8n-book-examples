@@ -1,0 +1,109 @@
+{
+  "name": "第1章-我的第一個工作流",
+  "nodes": [
+    {
+      "parameters": {
+        "width": 380,
+        "height": 220,
+        "content": "### 第1章 範例工作流\n按畫布下方的Execute就會跑。\n\n這個氣象服務是公開的，不需要申請任何API金鑰。\n網址裡的latitude與longitude改成其他數字，就能查其他地方的天氣。"
+      },
+      "id": "321bfc12-c912-56b9-8418-22b1f555344f",
+      "name": "說明",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        180,
+        -280
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "83030b05-4df0-5303-86c3-0f2b78ad9d37",
+      "name": "手動觸發",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        160,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://api.open-meteo.com/v1/forecast?latitude=25.03&longitude=121.56&current=temperature_2m,relative_humidity_2m&timezone=Asia/Taipei",
+        "options": {}
+      },
+      "id": "ef08cd9a-4c65-5349-871c-789be5799dec",
+      "name": "取得台北天氣",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        380,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f1",
+              "name": "temperature",
+              "value": "={{ $json.current.temperature_2m }}",
+              "type": "number"
+            },
+            {
+              "id": "f2",
+              "name": "humidity",
+              "value": "={{ $json.current.relative_humidity_2m }}",
+              "type": "number"
+            },
+            {
+              "id": "f3",
+              "name": "message",
+              "value": "=台北現在氣溫{{ $json.current.temperature_2m }}度，濕度{{ $json.current.relative_humidity_2m }}%",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b195fa56-d3ce-54a2-9701-b5a7105e4622",
+      "name": "整理成推播文字",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        600,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "手動觸發": {
+      "main": [
+        [
+          {
+            "node": "取得台北天氣",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "取得台北天氣": {
+      "main": [
+        [
+          {
+            "node": "整理成推播文字",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Taipei"
+  },
+  "pinData": {}
+}

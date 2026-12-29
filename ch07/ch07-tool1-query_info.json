@@ -1,0 +1,224 @@
+{
+  "name": "query_info",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "query_type"
+            },
+            {
+              "name": "keyword"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -880,
+        752
+      ],
+      "id": "660df652-9af2-5fad-9e0a-c3324169f3cb",
+      "name": "接收 AI 呼叫"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "is-price",
+                    "leftValue": "={{ $json.query_type }}",
+                    "rightValue": "pricing",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "查價格"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "is-promo",
+                    "leftValue": "={{ $json.query_type }}",
+                    "rightValue": "promotions",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "查活動"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        -656,
+        752
+      ],
+      "id": "09cf0a45-edd8-50cb-bce9-e501be31231b",
+      "name": "判斷查詢類型"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/請換成美髮沙龍資料的試算表ID/edit",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "服務設定",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -432,
+        656
+      ],
+      "id": "ccf44848-7716-51ab-9b66-bda255a7a574",
+      "name": "讀取服務設定",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const services = $input.all().map(i => i.json).filter(s => s['服務名稱']);\n// 價格欄如果寫成$800或1,280，先把符號去掉\nconst 轉數字 = v => Number(String(v ?? '').replace(/[^\\d.]/g, '')) || 0;\nconst query = $('接收 AI 呼叫').first().json.keyword || '';\nconst q = query.replace(/[\\s+＋\\-和加及與]/g, '').toLowerCase();\n\n// 🛡️ 防呆：沒給 keyword 時回傳全部服務\nif (!q || q.trim() === '') {\n  return [{\n    json: {\n      found: false,\n      message: '沒有提供關鍵字，以下是全部服務清單',\n      all_services: services.map(s => ({\n        name: s['服務名稱'],\n        price: s['價格'],\n        hours: s['預估時數']\n      })),\n      verified: true\n    }\n  }];\n}\n\n// 按服務名稱長度降序排列（組合服務優先）\nconst sortedServices = [...services].sort((a, b) => {\n  const lenA = (a['服務名稱'] || '').replace(/[\\s+＋]/g, '').length;\n  const lenB = (b['服務名稱'] || '').replace(/[\\s+＋]/g, '').length;\n  return lenB - lenA;\n});\n\nlet match = null;\nlet matchReason = '';\n\n// 第 1 優先：精確匹配\nmatch = sortedServices.find(s => {\n  const name = s['服務名稱'].replace(/[\\s+＋]/g, '').toLowerCase();\n  return name === q;\n});\nif (match) matchReason = 'exact';\n\n// 第 2 優先：客戶輸入包含服務名稱\nif (!match) {\n  match = sortedServices.find(s => {\n    const name = s['服務名稱'].replace(/[\\s+＋]/g, '').toLowerCase();\n    return name && q.includes(name);\n  });\n  if (match) matchReason = 'contains_service_name';\n}\n\n// 第 3 優先：關鍵字表匹配\nif (!match) {\n  match = sortedServices.find(s => {\n    const keywords = (s['關鍵字'] || '').split(/[,，、]/).map(k => k.trim().replace(/[\\s+＋]/g, '').toLowerCase());\n    return keywords.some(k => k && (q.includes(k) || k.includes(q)));\n  });\n  if (match) matchReason = 'keyword_match';\n}\n\n// 第 4 優先：服務名稱包含客戶輸入\nif (!match) {\n  match = sortedServices.find(s => {\n    const name = s['服務名稱'].replace(/[\\s+＋]/g, '').toLowerCase();\n    return name && name.includes(q) && q.length >= 2;\n  });\n  if (match) matchReason = 'service_contains_query';\n}\n\n// 第 5 優先：主關鍵字 fallback（染/燙/剪/洗/護）\nif (!match) {\n  const mainKeywords = ['染', '燙', '剪', '洗', '護'];\n  const found = mainKeywords.filter(k => q.includes(k));\n  \n  if (found.length > 0) {\n    // 多個主關鍵字：找組合服務\n    if (found.length > 1) {\n      match = sortedServices.find(s => {\n        const name = s['服務名稱'].replace(/[\\s+＋]/g, '').toLowerCase();\n        return found.every(k => name.includes(k));\n      });\n      if (match) matchReason = 'fallback_combined';\n    }\n    \n    // 單個主關鍵字\n    if (!match) {\n      const primary = found[0];\n      match = sortedServices.find(s => {\n        const name = s['服務名稱'].replace(/[\\s+＋]/g, '').toLowerCase();\n        return name === primary;\n      });\n      if (match) matchReason = 'fallback_primary';\n    }\n  }\n}\n\nif (match) {\n  return [{\n    json: {\n      found: true,\n      matched_by: matchReason,\n      service_name: match['服務名稱'],\n      duration_hours: Number(match['預估時數']),\n      price: 轉數字(match['價格']),\n      revisit_days: Number(match['回推天數']) || 0,\n      note: match['備註'] || '',\n      customer_query: query,\n      hint: matchReason.startsWith('fallback') ? '此為推斷結果，實際以現場評估為準' : '',\n      verified: true\n    }\n  }];\n}\n\nreturn [{\n  json: {\n    found: false,\n    message: '找不到「' + query + '」對應的服務，以下是我們提供的服務：',\n    all_services: services.map(s => ({\n      name: s['服務名稱'],\n      price: s['價格'],\n      hours: s['預估時數']\n    })),\n    verified: true\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -208,
+        656
+      ],
+      "id": "a7511459-ad0f-53a3-9611-29d334f10c2b",
+      "name": "模糊比對服務"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/請換成美髮沙龍資料的試算表ID/edit",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "活動優惠",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -432,
+        848
+      ],
+      "id": "e645e700-3181-5d54-8dca-5701cb3a72a4",
+      "name": "讀取活動",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const promos = $input.all().map(i => i.json).filter(p => p['活動名稱']);\nconst today = $now.setZone('Asia/Taipei').toFormat('yyyy-MM-dd');\nconst active = promos.filter(p => {\n  const start = (p['開始日期'] || '').toString();\n  const end = (p['結束日期'] || '').toString();\n  // 排除生日專屬優惠：交給排程推播在生日當月主動發送，避免 AI 對非壽星推薦\n  const isBirthdayOnly = /生日|壽星/.test((p['活動名稱'] || '') + (p['推播文案'] || ''));\n  if (isBirthdayOnly) return false;\n  return start <= today && today <= end;\n});\n\nif (active.length === 0) {\n  return [{\n    json: {\n      has_promos: false,\n      message: '目前沒有進行中的活動',\n      verified: true\n    }\n  }];\n}\n\nreturn [{\n  json: {\n    has_promos: true,\n    count: active.length,\n    promotions: active.map(p => ({\n      name: p['活動名稱'],\n      discount: p['折扣內容'],\n      applicable: p['適用服務'],\n      end_date: p['結束日期'],\n      description: p['推播文案'] || ''\n    })),\n    verified: true\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -208,
+        848
+      ],
+      "id": "254338b9-5811-52f0-9fa2-c1f99ec2dc6b",
+      "name": "過濾進行中活動"
+    }
+  ],
+  "connections": {
+    "接收 AI 呼叫": {
+      "main": [
+        [
+          {
+            "node": "判斷查詢類型",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "判斷查詢類型": {
+      "main": [
+        [
+          {
+            "node": "讀取服務設定",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "讀取活動",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "讀取服務設定": {
+      "main": [
+        [
+          {
+            "node": "模糊比對服務",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "讀取活動": {
+      "main": [
+        [
+          {
+            "node": "過濾進行中活動",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Taipei"
+  },
+  "pinData": {}
+}

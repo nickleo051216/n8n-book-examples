@@ -1,0 +1,272 @@
+{
+  "name": "CH05 參考－錯誤通知",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "2ebdcdb1-f267-5cb4-ad81-a0bc7bf7da95",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "s0",
+              "name": "收件人ID",
+              "value": "請填自己的LINE userId",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "74b67d68-0f4b-527d-8fd7-23994acb481f",
+      "name": "通知設定",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 把錯誤整理成看得懂的樣子，順便分級\nconst d = $input.first().json;\nconst 訊息 = String(d.execution?.error?.message || d.trigger?.error?.message || '沒有錯誤訊息');\n\n// 這些錯誤多半下次就會自己好，只記錄、不推播\n// timeout和timed out兩個都要寫，差一個空格就抓不到\nconst 會自己好 = ['timeout', 'timed out', 'econnreset', 'etimedout', 'socket hang up',\n  'rate limit', 'too many requests', 'overloaded', 'temporarily unavailable', 'service unavailable', 'bad gateway'];\nconst 輕微 = 會自己好.some(k => 訊息.toLowerCase().includes(k));\n\nreturn [{ json: {\n  發生時間: new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString().substring(0, 19).replace('T', ' '),\n  工作流: d.workflow?.name || '不明',\n  節點: d.execution?.lastNodeExecuted || '不明',\n  錯誤訊息: 訊息.substring(0, 500),\n  等級: 輕微 ? '輕微' : '嚴重',\n  執行紀錄: d.execution?.url || ''\n} }];"
+      },
+      "id": "5a5c3354-9193-5a77-9c9a-d537c176f018",
+      "name": "整理錯誤資訊",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/請換成你的試算表ID/edit",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "錯誤紀錄",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "發生時間": "={{ $json['發生時間'] }}",
+            "工作流": "={{ $json['工作流'] }}",
+            "節點": "={{ $json['節點'] }}",
+            "錯誤訊息": "={{ $json['錯誤訊息'] }}",
+            "等級": "={{ $json['等級'] }}",
+            "執行紀錄": "={{ $json['執行紀錄'] }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "發生時間",
+              "displayName": "發生時間",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "工作流",
+              "displayName": "工作流",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "節點",
+              "displayName": "節點",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "錯誤訊息",
+              "displayName": "錯誤訊息",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "等級",
+              "displayName": "等級",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "執行紀錄",
+              "displayName": "執行紀錄",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "b846a3e2-4429-589d-8655-ef6fd0f96916",
+      "name": "寫入錯誤紀錄",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        660,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c",
+              "leftValue": "={{ $('整理錯誤資訊').first().json['等級'] }}",
+              "rightValue": "嚴重",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "6b98a65e-f484-562a-9753-0340be05df36",
+      "name": "需要通知嗎？",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.line.me/v2/bot/message/push",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  to: $('通知設定').first().json['收件人ID'],\n  messages: [{ type: 'text', text:\n      '🚨 流程出錯了\\n'\n    + '工作流：' + $('整理錯誤資訊').first().json['工作流'] + '\\n'\n    + '節點：' + $('整理錯誤資訊').first().json['節點'] + '\\n'\n    + '錯誤：' + $('整理錯誤資訊').first().json['錯誤訊息'].substring(0, 150) + '\\n'\n    + '時間：' + $('整理錯誤資訊').first().json['發生時間']\n  }]\n}) }}",
+        "options": {}
+      },
+      "id": "c77236d6-967c-55ec-a59f-6b5b7419762c",
+      "name": "推播通知我",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        -20
+      ]
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "通知設定",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "通知設定": {
+      "main": [
+        [
+          {
+            "node": "整理錯誤資訊",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "整理錯誤資訊": {
+      "main": [
+        [
+          {
+            "node": "寫入錯誤紀錄",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "寫入錯誤紀錄": {
+      "main": [
+        [
+          {
+            "node": "需要通知嗎？",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "需要通知嗎？": {
+      "main": [
+        [
+          {
+            "node": "推播通知我",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Taipei"
+  },
+  "pinData": {}
+}

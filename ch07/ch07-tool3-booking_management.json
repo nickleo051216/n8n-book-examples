@@ -1,0 +1,969 @@
+{
+  "name": "booking_management",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "action"
+            },
+            {
+              "name": "user_id"
+            },
+            {
+              "name": "user_name"
+            },
+            {
+              "name": "date"
+            },
+            {
+              "name": "start_time"
+            },
+            {
+              "name": "service_name"
+            },
+            {
+              "name": "duration_hours",
+              "type": "number"
+            },
+            {
+              "name": "price",
+              "type": "number"
+            },
+            {
+              "name": "revisit_days",
+              "type": "number"
+            },
+            {
+              "name": "real_name"
+            },
+            {
+              "name": "phone"
+            },
+            {
+              "name": "birthday"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        16,
+        1216
+      ],
+      "id": "b094c23a-13a9-51dc-ae61-9cecd067d175",
+      "name": "接收 AI 呼叫"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "c",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "create_booking",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "建立預約"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "x",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "cancel_booking",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  },
+                  {
+                    "id": "fb",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "find_booking",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "or"
+              },
+              "renameOutput": true,
+              "outputKey": "取消預約"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "u",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "update_customer",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "更新客戶"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "q",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "query",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "查詢會員"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        304,
+        1216
+      ],
+      "id": "24ec4308-15a5-5c50-982e-3b43a75bda99",
+      "name": "判斷動作"
+    },
+    {
+      "parameters": {
+        "calendar": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "start": "={{ $('接收 AI 呼叫').first().json.date }}T{{ $('接收 AI 呼叫').first().json.start_time }}:00+08:00",
+        "end": "={{ (function(){ const d=new Date($('接收 AI 呼叫').first().json.date+'T'+$('接收 AI 呼叫').first().json.start_time+':00+08:00'); d.setMinutes(d.getMinutes()+Number($('接收 AI 呼叫').first().json.duration_hours)*60); return d.toISOString(); })() }}",
+        "additionalFields": {
+          "description": "=🧾 預約詳情\n━━━━━━━━━━━━━━\n👤 客戶：{{ $('接收 AI 呼叫').first().json.user_name }}\n💇 服務：{{ $('接收 AI 呼叫').first().json.service_name }}\n⏰ 時間：{{ $('接收 AI 呼叫').first().json.date }} {{ $('接收 AI 呼叫').first().json.start_time }}（約 {{ $('接收 AI 呼叫').first().json.duration_hours }} 小時）\n💰 費用：NT$ {{ $('接收 AI 呼叫').first().json.price }}\n🔄 建議回訪日：{{ (function(){ const d=new Date($('接收 AI 呼叫').first().json.date); d.setDate(d.getDate()+Number($('接收 AI 呼叫').first().json.revisit_days)); return d.toISOString().split('T')[0]; })() }}\nLINE userId: {{ $('接收 AI 呼叫').first().json.user_id }}\n\n— 由 AI 客服自動建立 —",
+          "summary": "={{ $('接收 AI 呼叫').first().json.service_name }} - {{ $('接收 AI 呼叫').first().json.user_name }}"
+        }
+      },
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        560,
+        896
+      ],
+      "id": "bade9f25-2326-5fba-a1ea-34730b927a8f",
+      "name": "建立行事曆事件"
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/請換成美髮沙龍資料的試算表ID/edit",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "客戶資料",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Line ID": "={{ $('接收 AI 呼叫').first().json.user_id }}",
+            "LINE名稱": "={{ $('接收 AI 呼叫').first().json.user_name }}",
+            "最後互動時間": "={{ $now.setZone('Asia/Taipei').toFormat('yyyy-MM-dd HH:mm') }}"
+          },
+          "matchingColumns": [
+            "Line ID"
+          ],
+          "schema": [
+            {
+              "id": "Line ID",
+              "displayName": "Line ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "LINE名稱",
+              "displayName": "LINE名稱",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "客戶姓名",
+              "displayName": "客戶姓名",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "手機號碼",
+              "displayName": "手機號碼",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "生日(月日)",
+              "displayName": "生日(月日)",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "首次來店日",
+              "displayName": "首次來店日",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "上次服務",
+              "displayName": "上次服務",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "上次來店日",
+              "displayName": "上次來店日",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "下次回訪日",
+              "displayName": "下次回訪日",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "備註",
+              "displayName": "備註",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "最後推播日",
+              "displayName": "最後推播日",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "最後互動時間",
+              "displayName": "最後互動時間",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        800,
+        896
+      ],
+      "id": "40933d36-9ba3-5325-b2ba-6e6e2a9beb21",
+      "name": "更新預約到Sheets"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "s",
+              "name": "success",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "m",
+              "name": "message",
+              "value": "=預約已建立：{{ $('接收 AI 呼叫').first().json.date }} {{ $('接收 AI 呼叫').first().json.start_time }} {{ $('接收 AI 呼叫').first().json.service_name }}，費用約 {{ $('接收 AI 呼叫').first().json.price }} 元",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1040,
+        896
+      ],
+      "id": "f5f18715-1db7-524d-b35f-c04cb600bcc4",
+      "name": "回傳：預約成功"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "returnAll": true,
+        "options": {},
+        "timeMin": "={{ $now.toISO() }}",
+        "timeMax": "={{ $now.plus({ days: 90 }).toISO() }}"
+      },
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        560,
+        1136
+      ],
+      "id": "adad12b5-88ad-575f-9b74-4c75e4a2a06f",
+      "name": "搜尋該客戶事件",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const events = $input.all().map(i => i.json);\nconst input = $('接收 AI 呼叫').first().json;\nconst userId = input.user_id;\nconst now = new Date();\nconst myEvents = events.filter(ev => {\n  if (!ev.description) return false;\n  if (!ev.start?.dateTime) return false;\n  if (ev.status === 'cancelled') return false;\n  if (new Date(ev.start.dateTime) <= now) return false;   // 排除已過去\n  return ev.description.includes(userId);                 // 認名條\n}).sort((a, b) => new Date(a.start.dateTime) - new Date(b.start.dateTime));\n\nconst fmt = ev => ({ event_id: ev.id, summary: ev.summary,\n  date: ev.start.dateTime.substring(0, 10), time: ev.start.dateTime.substring(11, 16) });\n\n// 沒有預約\nif (myEvents.length === 0) {\n  return [{ json: { found: false, count: 0, should_delete: false,\n    message: '找不到您的預約紀錄，可能已經取消了，或是由店家直接幫您安排的。' } }];\n}\n// 兩筆以上：不自己挑，交給店家\nif (myEvents.length > 1) {\n  const list = myEvents.map(e => { const f = fmt(e); return `${f.date} ${f.time} ${f.summary}`; }).join('、');\n  return [{ json: { found: true, count: myEvents.length, multiple: true, should_delete: false,\n    bookings: myEvents.map(fmt),\n    message: `您目前有${myEvents.length}筆預約（${list}），請直接留言給店家，由店家幫您處理取消。` } }];\n}\n// 只有一筆\nconst t = fmt(myEvents[0]);\nif (input.action === 'find_booking') {\n  return [{ json: { found: true, count: 1, should_delete: false, ...t,\n    message: `找到一筆預約：${t.date} ${t.time} ${t.summary}。請先向客戶確認是否取消，客戶同意後再呼叫 cancel_booking。` } }];\n}\nreturn [{ json: { found: true, count: 1, should_delete: true, ...t } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        800,
+        1136
+      ],
+      "id": "613e8a49-5c23-5c5d-a3fa-1551a9e835bc",
+      "name": "找到要取消的預約"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "d",
+              "leftValue": "={{ $json.should_delete }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1040,
+        1136
+      ],
+      "id": "558e359c-fd46-55db-bf68-668e7e25efea",
+      "name": "有事件可刪？"
+    },
+    {
+      "parameters": {
+        "operation": "delete",
+        "calendar": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "eventId": "={{ $json.event_id }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        1280,
+        1056
+      ],
+      "id": "66782945-3bfe-5d44-83dd-cf6c372659d7",
+      "name": "刪除行事曆事件"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "s",
+              "name": "success",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "ac",
+              "name": "action",
+              "value": "cancelled",
+              "type": "string"
+            },
+            {
+              "id": "sm",
+              "name": "summary",
+              "value": "={{ $('找到要取消的預約').item.json.summary }}",
+              "type": "string"
+            },
+            {
+              "id": "dt",
+              "name": "date",
+              "value": "={{ $('找到要取消的預約').item.json.date }}",
+              "type": "string"
+            },
+            {
+              "id": "tm",
+              "name": "time",
+              "value": "={{ $('找到要取消的預約').item.json.time }}",
+              "type": "string"
+            },
+            {
+              "id": "m",
+              "name": "message",
+              "value": "=已成功取消預約：{{ $('找到要取消的預約').item.json.summary }}（{{ $('找到要取消的預約').item.json.date }} {{ $('找到要取消的預約').item.json.time }}）",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1520,
+        1056
+      ],
+      "id": "bdacf218-a9a1-5e40-8948-fd06fdbba7b7",
+      "name": "回傳：取消成功"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "s",
+              "name": "success",
+              "value": "={{ $('找到要取消的預約').item.json.found }}",
+              "type": "boolean"
+            },
+            {
+              "id": "m",
+              "name": "message",
+              "value": "={{ $('找到要取消的預約').item.json.message }}",
+              "type": "string"
+            },
+            {
+              "id": "fd",
+              "name": "found",
+              "value": "={{ $('找到要取消的預約').item.json.found }}",
+              "type": "boolean"
+            },
+            {
+              "id": "ct",
+              "name": "count",
+              "value": "={{ $('找到要取消的預約').item.json.count }}",
+              "type": "number"
+            },
+            {
+              "id": "dt",
+              "name": "date",
+              "value": "={{ $('找到要取消的預約').item.json.date || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "tm",
+              "name": "time",
+              "value": "={{ $('找到要取消的預約').item.json.time || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "sm",
+              "name": "summary",
+              "value": "={{ $('找到要取消的預約').item.json.summary || '' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1280,
+        1216
+      ],
+      "id": "ef42c7fd-7d15-5b06-889d-1ad1687c245c",
+      "name": "回傳：無預約可取消"
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/請換成美髮沙龍資料的試算表ID/edit",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "客戶資料",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Line ID": "={{ $('接收 AI 呼叫').first().json.user_id }}",
+            "LINE名稱": "={{ $('接收 AI 呼叫').first().json.user_name }}",
+            "客戶姓名": "={{ $('接收 AI 呼叫').first().json.real_name || undefined }}",
+            "手機號碼": "={{ $('接收 AI 呼叫').first().json.phone || undefined }}",
+            "生日(月日)": "={{ $('接收 AI 呼叫').first().json.birthday || undefined }}"
+          },
+          "matchingColumns": [
+            "Line ID"
+          ],
+          "schema": [
+            {
+              "id": "Line ID",
+              "displayName": "Line ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "LINE名稱",
+              "displayName": "LINE名稱",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "客戶姓名",
+              "displayName": "客戶姓名",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "手機號碼",
+              "displayName": "手機號碼",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "生日(月日)",
+              "displayName": "生日(月日)",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "首次來店日",
+              "displayName": "首次來店日",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "上次服務",
+              "displayName": "上次服務",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "上次來店日",
+              "displayName": "上次來店日",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "下次回訪日",
+              "displayName": "下次回訪日",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "備註",
+              "displayName": "備註",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "最後推播日",
+              "displayName": "最後推播日",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "最後互動時間",
+              "displayName": "最後互動時間",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        560,
+        1376
+      ],
+      "id": "7cd6ec55-f623-5da3-89c5-9b30407302ef",
+      "name": "寫入客戶個資"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "s",
+              "name": "success",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "m",
+              "name": "message",
+              "value": "客戶資料已更新",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        800,
+        1376
+      ],
+      "id": "88a8bfe6-3cd7-5bb0-a045-89838285f248",
+      "name": "回傳：資料更新"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/請換成美髮沙龍資料的試算表ID/edit",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "客戶資料",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        560,
+        1568
+      ],
+      "id": "73c0576d-cd1e-5415-ab71-7d320e5b0958",
+      "name": "讀取客戶資料表",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// 查詢會員資料\nconst customers = $input.all().map(i => i.json);\nconst userId = $('接收 AI 呼叫').first().json.user_id;\nconst customer = customers.find(c => c['Line ID'] === userId);\n\nif (!customer) {\n  return [{ json: {\n    found: false,\n    message: '找不到您的會員資料，還沒填過資料嗎？輸入「姓名：xxx 電話：xxx 生日：xxx」即可加入會員～'\n  }}];\n}\n\n// 整理成給 flex_generator 的格式\nreturn [{ json: {\n  found: true,\n  customer_name: customer['客戶姓名'] || customer['LINE名稱'] || '尊貴的客戶',\n  line_name: customer['LINE名稱'] || '',\n  phone: customer['手機號碼'] || '',\n  birthday: customer['生日(月日)'] || '',\n  last_service: customer['上次服務'] || '無紀錄',\n  last_visit: customer['上次來店日'] || '尚未來店',\n  next_revisit: customer['下次回訪日'] || '無',\n  first_visit: customer['首次來店日'] || '',\n  message: '已找到會員資料'\n}}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        800,
+        1568
+      ],
+      "id": "77317f2e-e4eb-5a70-8536-d0d65fd50d72",
+      "name": "整理會員資料"
+    }
+  ],
+  "connections": {
+    "接收 AI 呼叫": {
+      "main": [
+        [
+          {
+            "node": "判斷動作",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "判斷動作": {
+      "main": [
+        [
+          {
+            "node": "建立行事曆事件",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "搜尋該客戶事件",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "寫入客戶個資",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "讀取客戶資料表",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "建立行事曆事件": {
+      "main": [
+        [
+          {
+            "node": "更新預約到Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "更新預約到Sheets": {
+      "main": [
+        [
+          {
+            "node": "回傳：預約成功",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "搜尋該客戶事件": {
+      "main": [
+        [
+          {
+            "node": "找到要取消的預約",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "找到要取消的預約": {
+      "main": [
+        [
+          {
+            "node": "有事件可刪？",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "有事件可刪？": {
+      "main": [
+        [
+          {
+            "node": "刪除行事曆事件",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "回傳：無預約可取消",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "刪除行事曆事件": {
+      "main": [
+        [
+          {
+            "node": "回傳：取消成功",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "寫入客戶個資": {
+      "main": [
+        [
+          {
+            "node": "回傳：資料更新",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "讀取客戶資料表": {
+      "main": [
+        [
+          {
+            "node": "整理會員資料",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Taipei"
+  },
+  "pinData": {}
+}

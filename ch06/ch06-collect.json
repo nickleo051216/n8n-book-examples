@@ -1,0 +1,322 @@
+{
+  "name": "CH06 租屋行情－備料",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 3
+            }
+          ]
+        }
+      },
+      "id": "ae8e4387-169f-5dcc-a445-a5c1fcccadc8",
+      "name": "每週排程",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://data.ntpc.gov.tw/api/datasets/18d62577-1d5f-4967-ab9c-d71faba8cde1/json?page=0&size=500",
+        "options": {}
+      },
+      "id": "a0bde956-56c0-563e-98d3-1883f2d450c6",
+      "name": "撈租賃資料",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const 行政區 = '板橋區';                    // 換成你要查的行政區\n\n// 全形數字轉半形\nconst half = s => String(s || '').replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));\n\nconst rows = $input.all().flatMap(i => Array.isArray(i.json) ? i.json : [i.json]);\nconst 路名規則 = new RegExp('^(新北市)?' + 行政區 + '\\\\D*?(?:路|街|大道)(?:[一二三四五六七八九十]+段)?');\nconst out = [];\n\nfor (const r of rows) {\n  if (r.district !== 行政區) continue;                    // 只留一個行政區\n  const addr = half(r.rps02);\n  if (!addr || addr.includes('地號')) continue;           // 純土地沒有門牌\n  const m = addr.match(路名規則);                         // 門牌去掉，只留到路名\n  if (!m) continue;\n  const rent = Number(r.rps22_amountsunitdollars);\n  if (!rent) continue;                                    // 租金是0就丟掉\n\n  const road = (m[1] ? '' : '新北市') + m[0];\n  const d = String(r.rps07_yyymmddroc || '').padStart(7, '0');   // 民國年月日\n  out.push({ json: {\n    路名: road,\n    查詢用: road.replace('新北市', ''),\n    日期: (Number(d.slice(0, 3)) + 1911) + '-' + d.slice(3, 5) + '-' + d.slice(5, 7),\n    租金: rent,\n    坪數: Math.round(Number(r.rps15_area) * 0.3025 * 10) / 10,   // 平方公尺換算成坪\n    型態: r.rps11,\n    編號: r.rps28                                         // 每筆租約自己的編號，不會重複\n  } });\n}\nreturn out;"
+      },
+      "id": "9566301a-990d-59d6-8a40-794751e18b33",
+      "name": "整理資料",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 同一條路只查一次座標\nconst seen = new Map();\nfor (const i of $input.all()) seen.set(i.json.路名, i.json.查詢用);\nreturn [...seen].map(([路名, 查詢用]) => ({ json: { 路名, 查詢用 } }));"
+      },
+      "id": "9cb1b17e-0240-5a1e-9e58-b5854d73f0a2",
+      "name": "取出路名清單",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://nominatim.openstreetmap.org/search",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 1500
+            }
+          }
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "={{ $json.查詢用 }}"
+            },
+            {
+              "name": "format",
+              "value": "json"
+            },
+            {
+              "name": "limit",
+              "value": "1"
+            },
+            {
+              "name": "countrycodes",
+              "value": "tw"
+            }
+          ]
+        }
+      },
+      "id": "0cb9d021-3901-5c79-a547-eaf8e63a7098",
+      "name": "查座標",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        112,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 查不到座標的路名，上一個節點不會有輸出，所以不能照順序對\n// itemMatching(i)會回頭找出：第i筆座標，是用哪一條路名查出來的\nconst 座標 = {};\n$input.all().forEach((item, i) => {\n  const 路 = $('取出路名清單').itemMatching(i).json.路名;\n  if (item.json.lat) 座標[路] = { 緯度: Number(item.json.lat), 經度: Number(item.json.lon) };\n});\n\n// 每一筆租金紀錄，補上那條路的座標；找不到的直接丟掉\nreturn $('整理資料').all()\n  .filter(i => 座標[i.json.路名])\n  .map(i => {\n    const { 路名, 查詢用, ...其他 } = i.json;\n    return { json: { 路名, ...座標[路名], ...其他 } };\n  });"
+      },
+      "id": "2fb08ec5-bb01-5f54-98bb-fe3f18d12b1e",
+      "name": "合併座標",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        336,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/請換成你的試算表ID/edit",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "工作表1",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "路名": "={{ $json['路名'] }}",
+            "緯度": "={{ $json['緯度'] }}",
+            "經度": "={{ $json['經度'] }}",
+            "日期": "={{ $json['日期'] }}",
+            "租金": "={{ $json['租金'] }}",
+            "坪數": "={{ $json['坪數'] }}",
+            "型態": "={{ $json['型態'] }}",
+            "編號": "={{ $json['編號'] }}"
+          },
+          "matchingColumns": [
+            "編號"
+          ],
+          "schema": [
+            {
+              "id": "路名",
+              "displayName": "路名",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "緯度",
+              "displayName": "緯度",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "經度",
+              "displayName": "經度",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "日期",
+              "displayName": "日期",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "租金",
+              "displayName": "租金",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "坪數",
+              "displayName": "坪數",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "型態",
+              "displayName": "型態",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "編號",
+              "displayName": "編號",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "f24acc91-42d2-5c2b-b31c-c94fa5b77701",
+      "name": "寫入試算表",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        560,
+        208
+      ]
+    }
+  ],
+  "connections": {
+    "每週排程": {
+      "main": [
+        [
+          {
+            "node": "撈租賃資料",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "撈租賃資料": {
+      "main": [
+        [
+          {
+            "node": "整理資料",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "整理資料": {
+      "main": [
+        [
+          {
+            "node": "取出路名清單",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "取出路名清單": {
+      "main": [
+        [
+          {
+            "node": "查座標",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "查座標": {
+      "main": [
+        [
+          {
+            "node": "合併座標",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "合併座標": {
+      "main": [
+        [
+          {
+            "node": "寫入試算表",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Taipei"
+  },
+  "pinData": {}
+}

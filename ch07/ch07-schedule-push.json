@@ -1,0 +1,708 @@
+{
+  "name": "排程推播｜回訪與生日提醒",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 16,
+              "triggerAtMinute": 30
+            }
+          ]
+        }
+      },
+      "id": "a0cd37a2-171d-51ab-931c-c2294200263c",
+      "name": "每天16:30",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "returnAll": true,
+        "timeMin": "={{ $now.setZone('Asia/Taipei').minus({days: 1}).toFormat('yyyy-MM-dd') + 'T00:00:00+08:00' }}",
+        "timeMax": "={{ $now.setZone('Asia/Taipei').minus({days: 1}).toFormat('yyyy-MM-dd') + 'T23:59:59+08:00' }}",
+        "options": {}
+      },
+      "id": "f2b3795b-3786-5cc0-9936-cfad17c63c55",
+      "name": "讀取昨天的預約",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        220,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/請換成美髮沙龍資料的試算表ID/edit",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "服務設定",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "157891e7-eef3-54bf-befe-1bd59064c0ee",
+      "name": "讀取服務設定",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        440,
+        0
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// 昨天的預約都已經結束了，還留在行事曆上的，就視為客人來過\nconst 服務表 = $input.all().map(i => i.json).filter(s => s['服務名稱']);\nconst 預約 = $('讀取昨天的預約').all().map(i => i.json);\nconst 昨天 = $now.setZone('Asia/Taipei').minus({ days: 1 }).toFormat('yyyy-MM-dd');\nconst 結果 = {};\n\nfor (const ev of 預約) {\n  if (ev.status === 'cancelled' || !ev.start?.dateTime) continue;\n  const start = DateTime.fromISO(ev.start.dateTime).setZone('Asia/Taipei');\n  const visitDate = start.toFormat('yyyy-MM-dd');\n  if (visitDate !== 昨天) continue;\n\n  const 說明 = String(ev.description || '').replace(/<[^>]+>/g, '\\n');\n  const userId = (說明.match(/LINE userId:\\s*(U[0-9a-f]{32})/i) || [])[1];   // 7-6綁的那張名條\n  if (!userId) continue;                                                      // 店家自己手動建的，跳過\n\n  // 服務名稱從標題拿：「洗+剪 - 王小明」\n  const 標題 = String(ev.summary || '');\n  const 服務 = 服務表.map(s => s['服務名稱']).sort((a, b) => b.length - a.length)\n    .find(name => 標題.startsWith(name + ' - ')) || 標題.split(' - ')[0];\n  const revisitDays = Number(服務表.find(s => s['服務名稱'] === 服務)?.['回推天數']) || 0;\n\n  const next = DateTime.fromISO(visitDate, { zone: 'Asia/Taipei' })\n    .plus({ days: revisitDays })\n    .toFormat('yyyy-MM-dd');\n\n  結果[userId] = {\n    'Line ID': userId,\n    '上次服務': 服務,\n    '上次來店日': visitDate,\n    '下次回訪日': revisitDays ? next : ''\n  };\n}\n\nconst rows = Object.values(結果);\nreturn rows.length ? rows.map(json => ({ json })) : [{ json: { 沒有資料: true } }];"
+      },
+      "id": "119b0f2e-9185-5f2c-b91f-75f7032bc3fb",
+      "name": "整理來店紀錄",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c",
+              "leftValue": "={{ $json['Line ID'] }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "c947ef0e-1c90-5763-ba9d-c19e7d544152",
+      "name": "昨天有客人？",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/請換成美髮沙龍資料的試算表ID/edit",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "客戶資料",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Line ID": "={{ $json['Line ID'] }}",
+            "上次服務": "={{ $json['上次服務'] }}",
+            "上次來店日": "={{ $json['上次來店日'] }}",
+            "下次回訪日": "={{ $json['下次回訪日'] }}"
+          },
+          "matchingColumns": [
+            "Line ID"
+          ],
+          "schema": [
+            {
+              "id": "Line ID",
+              "displayName": "Line ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "LINE名稱",
+              "displayName": "LINE名稱",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "客戶姓名",
+              "displayName": "客戶姓名",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "手機號碼",
+              "displayName": "手機號碼",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "生日(月日)",
+              "displayName": "生日(月日)",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "首次來店日",
+              "displayName": "首次來店日",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "上次服務",
+              "displayName": "上次服務",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "上次來店日",
+              "displayName": "上次來店日",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "下次回訪日",
+              "displayName": "下次回訪日",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "備註",
+              "displayName": "備註",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "最後推播日",
+              "displayName": "最後推播日",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "最後互動時間",
+              "displayName": "最後互動時間",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "10500002-aca8-58fb-bfd7-7ff85098757f",
+      "name": "更新來店紀錄",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1100,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/請換成美髮沙龍資料的試算表ID/edit",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "客戶資料",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "fad685a9-6865-5c08-a5f7-370ec60d6e03",
+      "name": "讀取客戶資料",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1320,
+        0
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const now = $now.setZone('Asia/Taipei');\nconst todayStr = now.toFormat('yyyy-MM-dd');\nconst todayDay = now.day, todayMonth = now.month;\nconst 日期 = v => {                          // 2026/9/4、2026-09-04都看得懂\n  const m = String(v || '').match(/(\\d{4})[\\/-](\\d{1,2})[\\/-](\\d{1,2})/);\n  return m ? m[1] + '-' + m[2].padStart(2, '0') + '-' + m[3].padStart(2, '0') : '';\n};\nconst out = [];\n\nfor (const c of $input.all().map(i => i.json)) {\n  if (!c['Line ID']) continue;\n  if (日期(c['最後推播日']) === todayStr) continue;      // 今天已經推過就跳過\n\n  const 稱呼 = c['客戶姓名'] || c['LINE名稱'] || '您好';\n  const 訊息 = [];\n\n  // 回訪提醒\n  if (日期(c['下次回訪日']) === todayStr) {\n    訊息.push('距離上次' + (c['上次服務'] || '來店') + '有一段時間了，想整理一下頭髮的話，直接回覆「我想預約」就可以挑時間。');\n  }\n\n  // 生日優惠：每月1號發給當月壽星\n  const b = String(c['生日(月日)'] || '').match(/(\\d{1,2})\\D+(\\d{1,2})\\D*$/);\n  const birthMonth = b ? Number(b[1]) : 0;\n  if (todayDay === 1 && birthMonth === todayMonth) {\n    訊息.push('這個月是您的生日月，祝您生日快樂！本月來店有壽星優惠，歡迎預約。');\n  }\n\n  if (訊息.length) out.push({ json: { 'Line ID': c['Line ID'], 訊息: 稱呼 + '，' + 訊息.join('\\n\\n'), 今天: todayStr } });\n}\n\nreturn out.length ? out : [{ json: { 沒有資料: true } }];"
+      },
+      "id": "7a7342c4-7073-59ff-81fb-c7163b8eb100",
+      "name": "找出今天該提醒的人",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c",
+              "leftValue": "={{ $json['Line ID'] }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "90773e5f-d414-5406-835d-1ad4cba2d073",
+      "name": "有要推播的人？",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1760,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "send",
+        "to": "={{ $json['Line ID'] }}",
+        "messages": {
+          "values": [
+            {
+              "text": "={{ $json.訊息 }}"
+            }
+          ]
+        }
+      },
+      "id": "7e5210c8-d9fc-503b-9290-ee2b1125c415",
+      "name": "LINE推播提醒",
+      "type": "@aotoki/n8n-nodes-line-messaging.lineMessaging",
+      "typeVersion": 1,
+      "position": [
+        1980,
+        -100
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c",
+              "leftValue": "={{ $json.success }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "a171182f-04eb-550d-8e98-1db1720c7976",
+      "name": "有送成功？",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2200,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/請換成美髮沙龍資料的試算表ID/edit",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "客戶資料",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Line ID": "={{ $('找出今天該提醒的人').item.json['Line ID'] }}",
+            "最後推播日": "={{ $('找出今天該提醒的人').item.json['今天'] }}"
+          },
+          "matchingColumns": [
+            "Line ID"
+          ],
+          "schema": [
+            {
+              "id": "Line ID",
+              "displayName": "Line ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "LINE名稱",
+              "displayName": "LINE名稱",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "客戶姓名",
+              "displayName": "客戶姓名",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "手機號碼",
+              "displayName": "手機號碼",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "生日(月日)",
+              "displayName": "生日(月日)",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "首次來店日",
+              "displayName": "首次來店日",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "上次服務",
+              "displayName": "上次服務",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "上次來店日",
+              "displayName": "上次來店日",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "下次回訪日",
+              "displayName": "下次回訪日",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "備註",
+              "displayName": "備註",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "最後推播日",
+              "displayName": "最後推播日",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "最後互動時間",
+              "displayName": "最後互動時間",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "c8252b26-2a30-5582-9b9f-c5e913aa701b",
+      "name": "寫回最後推播日",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2420,
+        -120
+      ]
+    }
+  ],
+  "connections": {
+    "每天16:30": {
+      "main": [
+        [
+          {
+            "node": "讀取昨天的預約",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "讀取昨天的預約": {
+      "main": [
+        [
+          {
+            "node": "讀取服務設定",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "讀取服務設定": {
+      "main": [
+        [
+          {
+            "node": "整理來店紀錄",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "整理來店紀錄": {
+      "main": [
+        [
+          {
+            "node": "昨天有客人？",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "昨天有客人？": {
+      "main": [
+        [
+          {
+            "node": "更新來店紀錄",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "讀取客戶資料",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "更新來店紀錄": {
+      "main": [
+        [
+          {
+            "node": "讀取客戶資料",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "讀取客戶資料": {
+      "main": [
+        [
+          {
+            "node": "找出今天該提醒的人",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "找出今天該提醒的人": {
+      "main": [
+        [
+          {
+            "node": "有要推播的人？",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "有要推播的人？": {
+      "main": [
+        [
+          {
+            "node": "LINE推播提醒",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LINE推播提醒": {
+      "main": [
+        [
+          {
+            "node": "有送成功？",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "有送成功？": {
+      "main": [
+        [
+          {
+            "node": "寫回最後推播日",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Taipei"
+  },
+  "pinData": {}
+}

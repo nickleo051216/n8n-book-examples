@@ -1,0 +1,94 @@
+{
+  "name": "Threads-核心產文邏輯",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "主題"
+            },
+            {
+              "name": "修改建議"
+            },
+            {
+              "name": "原文"
+            }
+          ]
+        }
+      },
+      "id": "a544695d-c4e6-5a01-8417-f6092d3c2e82",
+      "name": "接收主題",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  model: 'gpt-6-luna',\n  messages: [\n    { role: 'system', content: '你是專業的社群內容創作者，用繁體中文寫Threads貼文。只輸出貼文本身，不要加標題、說明或markdown符號。' },\n    { role: 'user', content:\n        '請為主題「' + $json['主題'] + '」寫一篇適合Threads發布的貼文，\\n'\n      + '字數控制在400字以內，語氣輕鬆但有見解，\\n'\n      + '最後加一個引導互動的問題。\\n'\n      + '請務必控制在400字以內。'\n      + ($json['修改建議'] ? '\\n\\n這是上一版：\\n' + $json['原文'] + '\\n\\n請依照這個建議修改：' + $json['修改建議'] : '')\n    }\n  ]\n}) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "cac8225e-ec97-5df5-9104-b45bdb93de54",
+      "name": "呼叫AI產文",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 取出AI寫好的文字\nconst rawText = $json.choices?.[0]?.message?.content || '';\n\n// 清掉AI可能多寫的markdown符號\nconst cleanText = rawText.replace(/\\*\\*/g, '').replace(/^#+\\s*/gm, '').trim();\n\nif (!cleanText) {\n  throw new Error('AI沒有回傳任何文字');\n}\n\n// 字數二次把關：Threads單篇上限是500字\nif (cleanText.length > 500) {\n  throw new Error('貼文超過500字：' + cleanText.length);\n}\n\nreturn [{ json: { 主題: $('接收主題').first().json['主題'], 內容: cleanText, 字數: cleanText.length } }];"
+      },
+      "id": "b87e38c5-431a-5ab8-a92b-99af32490fb2",
+      "name": "清理與檢查字數",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "接收主題": {
+      "main": [
+        [
+          {
+            "node": "呼叫AI產文",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "呼叫AI產文": {
+      "main": [
+        [
+          {
+            "node": "清理與檢查字數",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Taipei"
+  },
+  "pinData": {}
+}

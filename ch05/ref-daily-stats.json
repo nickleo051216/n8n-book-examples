@@ -1,0 +1,227 @@
+{
+  "name": "CH05 參考－每日營收統計",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 2
+            }
+          ]
+        }
+      },
+      "id": "38ae5f09-f5b6-57aa-b095-da56d98c9f05",
+      "name": "每天凌晨兩點",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/請換成你的試算表ID/edit",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "購物車",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "9b31183a-f2fa-5e62-9f88-52eb81d0a922",
+      "name": "讀取購物車",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        220,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// 購物車的「建立時間」存的是UTC，先加8小時變成台灣時間，再取日期\nfunction 台灣日期(時間) {\n  const t = new Date(時間).getTime();\n  if (isNaN(t)) return '';\n  return new Date(t + 8 * 60 * 60 * 1000).toISOString().substring(0, 10);\n}\n\nconst 昨天 = 台灣日期(Date.now() - 24 * 60 * 60 * 1000);\nconst 全部 = $input.all().map(i => i.json).filter(r => r['項目編號']);\nconst 昨天的 = 全部.filter(r => 台灣日期(r['建立時間']) === 昨天);\nconst 轉數字 = v => Number(String(v ?? '').replace(/[^0-9.]/g, '')) || 0;\n\nconst 營收 = 昨天的.reduce((s, r) => s + 轉數字(r['小計']), 0);\nconst 顧客 = new Set(昨天的.map(r => r['會員ID']).filter(Boolean));\n\n// 新客：這個人第一次出現就是昨天\nconst 第一次 = {};\nfor (const r of 全部) {\n  const id = r['會員ID'], d = 台灣日期(r['建立時間']);\n  if (id && d && (!第一次[id] || d < 第一次[id])) 第一次[id] = d;\n}\nconst 新客數 = [...顧客].filter(id => 第一次[id] === 昨天).length;\n\n// 熱賣商品：昨天賣出數量最多的\nconst 件數 = {};\nfor (const r of 昨天的) {\n  const 名稱 = r['商品名稱'];\n  if (名稱) 件數[名稱] = (件數[名稱] || 0) + (轉數字(r['數量']) || 1);\n}\nconst 熱賣 = Object.entries(件數).sort((a, b) => b[1] - a[1])[0];\n\nreturn [{ json: {\n  日期: 昨天,\n  營收,\n  品項數: 昨天的.length,\n  顧客數: 顧客.size,\n  新客數,\n  熱賣商品: 熱賣 ? 熱賣[0] + ' x' + 熱賣[1] : '-',\n  未填小計筆數: 昨天的.filter(r => !轉數字(r['小計'])).length,\n  更新時間: new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString().substring(0, 16).replace('T', ' ')\n} }];"
+      },
+      "id": "60a82e8a-7e5d-545a-9f8b-b2142259882a",
+      "name": "計算昨日統計",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/請換成你的試算表ID/edit",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "每日統計",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "日期": "={{ $json['日期'] }}",
+            "營收": "={{ $json['營收'] }}",
+            "品項數": "={{ $json['品項數'] }}",
+            "顧客數": "={{ $json['顧客數'] }}",
+            "新客數": "={{ $json['新客數'] }}",
+            "熱賣商品": "={{ $json['熱賣商品'] }}",
+            "未填小計筆數": "={{ $json['未填小計筆數'] }}",
+            "更新時間": "={{ $json['更新時間'] }}"
+          },
+          "matchingColumns": [
+            "日期"
+          ],
+          "schema": [
+            {
+              "id": "日期",
+              "displayName": "日期",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "營收",
+              "displayName": "營收",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "品項數",
+              "displayName": "品項數",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "顧客數",
+              "displayName": "顧客數",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "新客數",
+              "displayName": "新客數",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "熱賣商品",
+              "displayName": "熱賣商品",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "未填小計筆數",
+              "displayName": "未填小計筆數",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "更新時間",
+              "displayName": "更新時間",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "b025ed0b-1ff4-5f7f-b337-5b5b98f1e0a6",
+      "name": "寫入每日統計",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        660,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "每天凌晨兩點": {
+      "main": [
+        [
+          {
+            "node": "讀取購物車",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "讀取購物車": {
+      "main": [
+        [
+          {
+            "node": "計算昨日統計",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "計算昨日統計": {
+      "main": [
+        [
+          {
+            "node": "寫入每日統計",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Taipei"
+  },
+  "pinData": {}
+}

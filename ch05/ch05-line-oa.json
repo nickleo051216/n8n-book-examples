@@ -1,0 +1,1106 @@
+{
+  "name": "CH05 LINE OA照片辨識接單",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "line-order",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -688,
+        624
+      ],
+      "id": "12fda00b-cb81-5fe5-8588-6d19be24d4c6",
+      "name": "LINE Webhook入口"
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "OK",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        -464,
+        608
+      ],
+      "id": "4947bec5-a593-5dd8-a780-fb9158df4420",
+      "name": "回傳200 OK"
+    },
+    {
+      "parameters": {
+        "jsCode": "// 把 LINE 送來的 events 陣列攤成一筆一筆\n// 順便把訊息文字整理乾淨，後面判斷才會簡單\n// 第5章多加了兩個欄位：訊息類型、圖片ID\n// 底線開頭 = 系統自己加的，不是 LINE 原本送來的\nconst body = $input.first().json.body || {};\nconst events = body.events || [];\n\nif (events.length === 0) return [];\n\nreturn events.map(e => {\n  const raw = (e.message?.text || '').trim();\n  const text = raw.replace(/^＋/, '+');          // 全形＋轉半形+\n  const 訊息類型 = e.message?.type || '';\n\n  return {\n    json: {\n      ...e,\n      _訊息文字: text,\n      _訊息類型: 訊息類型,\n      _圖片ID: 訊息類型 === 'image' ? (e.message?.id || '') : ''\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -464,
+        752
+      ],
+      "id": "2155f340-d3a3-5b9f-aed7-5f94a4884a54",
+      "name": "展開事件"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/請換成你的試算表ID/edit",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "系統設定",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        -320,
+        672
+      ],
+      "id": "e4e44192-01a7-5993-badc-a3271bdc2ebb",
+      "name": "讀取系統設定"
+    },
+    {
+      "parameters": {
+        "jsCode": "// 把「設定項目 / 設定內容」兩欄合併成一個好查詢的物件\nconst 設定 = {};\nfor (const item of $input.all()) {\n  const k = (item.json['設定項目'] || '').toString().trim();\n  if (k) 設定[k] = item.json['設定內容'];\n}\n\n// 掛回每一筆事件，欄位名 _設定\nconst events = $('展開事件').all();\nreturn events.map(e => ({ json: { ...e.json, _設定: 設定 } }));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -208,
+        432
+      ],
+      "id": "9efbf5b9-9d57-5365-81fe-cfe2657b53d4",
+      "name": "組裝系統設定"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "id": "r0",
+                    "leftValue": "={{ $json.type }}",
+                    "rightValue": "follow",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "加入好友"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "id": "r1",
+                    "leftValue": "={{ $json._訊息文字 }}",
+                    "rightValue": "商品清單",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "商品清單"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "id": "r2",
+                    "leftValue": "={{ $json._訊息文字 }}",
+                    "rightValue": "+",
+                    "operator": {
+                      "type": "string",
+                      "operation": "startsWith",
+                      "name": "filter.operator.startsWith"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "加購物車"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "id": "r3",
+                    "leftValue": "={{ $json._訊息文字 }}",
+                    "rightValue": "購物車",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "查購物車"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "id": "a9906eeb-74d2-43d4-9251-46005fa70c7b",
+                    "leftValue": "={{ $json._訊息文字 }}",
+                    "rightValue": "營業時間",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "營業時間"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "id": "r5",
+                    "leftValue": "={{ $json._訊息類型 }}",
+                    "rightValue": "image",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "收到照片"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "都不符合"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        -160,
+        640
+      ],
+      "id": "4df16f57-0d66-5a73-94a6-f431a6cbef22",
+      "name": "意圖分流"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.line.me/v2/bot/message/reply",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  replyToken: $json.replyToken,\n  messages: [{\n    type: 'text',\n    text: ($json._設定['歡迎詞'] || '歡迎加入！') + '\\n\\n可以輸入：\\n・商品清單\\n・+商品名 數量\\n・購物車'\n  }]\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        192,
+        144
+      ],
+      "id": "c2c48008-9305-51e0-8403-fb0ba822c256",
+      "name": "回覆歡迎訊息"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/請換成你的試算表ID/edit",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "開賣商品",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        192,
+        288
+      ],
+      "id": "359dc3f3-4d4e-5d01-a624-b63e1ade78e0",
+      "name": "讀取商品清單",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// 把試算表的商品做成 LINE Flex 卡片\nconst trig = $('組裝系統設定').first().json;\nconst S = trig._設定 || {};\nconst 幣別 = S['幣別'] || 'NT$';\n\n// 濾掉空白列（試算表最下面常有看不見的空列），只留開賣中的\nconst 商品清單 = $input.all()\n  .map(i => i.json)\n  .filter(i => i['商品名稱'] && String(i['狀態'] || '').includes('開賣中'));\n\nif (商品清單.length === 0) {\n  return [{ json: {\n    _空的: true,\n    _replyToken: trig.replyToken,\n    _文字: '目前沒有開賣中的商品，晚點再來看看'\n  }}];\n}\n\nfunction 做一張卡片(商品) {\n  return {\n    type: 'bubble',\n    size: 'kilo',\n    body: {\n      type: 'box', layout: 'vertical', spacing: 'sm',\n      contents: [\n        { type: 'text', text: '📦 ' + 商品['商品名稱'], weight: 'bold', size: 'md', wrap: true },\n        { type: 'text', text: 幣別 + ' ' + (商品['價格'] || '-'), size: 'sm', color: '#666666' },\n        { type: 'text', text: '截單：' + (商品['截單日期'] || '未定'), size: 'xs', color: '#999999' }\n      ]\n    },\n    footer: {\n      type: 'box', layout: 'vertical',\n      contents: [{\n        type: 'button', style: 'primary', height: 'sm',\n        action: {\n          type: 'message',\n          label: '加入購物車',\n          text: '+' + 商品['商品名稱'] + ' 1'   // 按鈕＝幫顧客打字\n        }\n      }]\n    }\n  };\n}\n\nconst 卡片組 = 商品清單.slice(0, 10).map(做一張卡片);\n\nreturn [{ json: {\n  _replyToken: trig.replyToken,\n  _alt_text: (S['店名'] || '商品清單') + '　商品清單',\n  _flex: { type: 'carousel', contents: 卡片組 }\n}}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        400,
+        288
+      ],
+      "id": "ab28d93c-456d-53ee-8683-3e30863388dc",
+      "name": "組裝商品Flex"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.line.me/v2/bot/message/reply",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify(\n  $json._空的\n  ? { replyToken: $json._replyToken, messages: [{ type: 'text', text: $json._文字 }] }\n  : { replyToken: $json._replyToken, messages: [{ type: 'flex', altText: $json._alt_text, contents: $json._flex }] }\n) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        624,
+        288
+      ],
+      "id": "8bbfd515-276a-5e7b-88bb-04b4d15d81ab",
+      "name": "回覆商品清單"
+    },
+    {
+      "parameters": {
+        "jsCode": "// 把「+商品名 數量」拆成兩個欄位\nconst trig = $input.first().json;\nconst raw = (trig._訊息文字 || '').trim();\n\nconst 內容 = raw.replace(/^\\+\\s*/, '');\n// 只有位在最尾端、前面有空白的數字才算數量（商品名可能含數字，例如 50ml）\nconst m = 內容.match(/^(.+?)\\s+(\\d+)$/);\n\nconst 商品名稱 = m ? m[1].trim() : 內容.trim();\nconst 數量 = m ? Number(m[2]) : 1;   // 沒填數量就當 1\n\nif (!商品名稱) {\n  return [{ json: { _格式錯誤: true, _replyToken: trig.replyToken } }];\n}\n\nconst 現在 = new Date().toISOString();\nreturn [{ json: {\n  '項目編號': 'C' + Date.now(),\n  '會員ID': trig.source?.userId || '',\n  '顯示名稱': '',\n  '商品名稱': 商品名稱,\n  '數量': 數量,\n  '狀態': '未送出',\n  '建立時間': 現在,\n  '更新時間': 現在,\n  _replyToken: trig.replyToken\n}}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        192,
+        448
+      ],
+      "id": "7d813c1a-93ce-582a-912b-5333cbab10ce",
+      "name": "解析商品與數量"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/請換成你的試算表ID/edit",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "購物車",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "項目編號": "={{ $json['項目編號'] }}",
+            "會員ID": "={{ $json['會員ID'] }}",
+            "顯示名稱": "={{ $json['顯示名稱'] }}",
+            "商品名稱": "={{ $json['商品名稱'] }}",
+            "數量": "={{ $json['數量'] }}",
+            "狀態": "={{ $json['狀態'] }}",
+            "建立時間": "={{ $json['建立時間'] }}",
+            "更新時間": "={{ $json['更新時間'] }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "項目編號",
+              "displayName": "項目編號",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "會員ID",
+              "displayName": "會員ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "顯示名稱",
+              "displayName": "顯示名稱",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "商品名稱",
+              "displayName": "商品名稱",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "數量",
+              "displayName": "數量",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "小計",
+              "displayName": "小計",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "備註",
+              "displayName": "備註",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "狀態",
+              "displayName": "狀態",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "建立時間",
+              "displayName": "建立時間",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "更新時間",
+              "displayName": "更新時間",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        400,
+        448
+      ],
+      "id": "f2bcc76c-20ae-5065-9864-f23cd40cf135",
+      "name": "寫入購物車"
+    },
+    {
+      "parameters": {
+        "jsCode": "// 加入成功的確認卡片\nconst d = $('解析商品與數量').first().json;\n\nreturn [{ json: {\n  _replyToken: d._replyToken,\n  _alt_text: '已加入購物車',\n  _flex: {\n    type: 'bubble', size: 'kilo',\n    body: {\n      type: 'box', layout: 'vertical', spacing: 'sm',\n      contents: [\n        { type: 'text', text: '✅ 已加入購物車', weight: 'bold', size: 'md', color: '#06C755' },\n        { type: 'separator', margin: 'md' },\n        { type: 'box', layout: 'baseline', margin: 'md', contents: [\n          { type: 'text', text: '品項', size: 'sm', color: '#999999', flex: 2 },\n          { type: 'text', text: d['商品名稱'], size: 'sm', flex: 5, wrap: true }\n        ]},\n        { type: 'box', layout: 'baseline', contents: [\n          { type: 'text', text: '數量', size: 'sm', color: '#999999', flex: 2 },\n          { type: 'text', text: String(d['數量']), size: 'sm', flex: 5 }\n        ]}\n      ]\n    },\n    footer: {\n      type: 'box', layout: 'vertical',\n      contents: [{\n        type: 'button', style: 'secondary', height: 'sm',\n        action: { type: 'message', label: '看看購物車', text: '購物車' }\n      }]\n    }\n  }\n}}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        624,
+        448
+      ],
+      "id": "a1177e6c-8ffe-5313-a891-e159f8d3ba0e",
+      "name": "組裝確認卡片"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.line.me/v2/bot/message/reply",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  replyToken: $json._replyToken,\n  messages: [{ type: 'flex', altText: $json._alt_text, contents: $json._flex }]\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        784,
+        448
+      ],
+      "id": "73aa3755-c287-5f09-9163-15d0a557245b",
+      "name": "回覆加入成功"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/請換成你的試算表ID/edit",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "購物車",
+          "mode": "name"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "會員ID",
+              "lookupValue": "={{ $json.source?.userId }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        192,
+        608
+      ],
+      "id": "bb7c00c2-8756-5ed8-8f90-11698a50789f",
+      "name": "讀取購物車",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// 顯示這位顧客的購物車\nconst trig = $('組裝系統設定').first().json;\n\nconst 購物車 = $input.all()\n  .map(i => i.json)\n  .filter(c => c['項目編號'] && c['狀態'] === '未送出');\n\nif (購物車.length === 0) {\n  return [{ json: {\n    _空的: true,\n    _replyToken: trig.replyToken,\n    _文字: '購物車是空的\\n輸入「+商品名 數量」就可以加入'\n  }}];\n}\n\nconst 每一列 = 購物車.map(c => ({\n  type: 'box', layout: 'baseline', spacing: 'sm',\n  contents: [\n    { type: 'text', text: c['商品名稱'], size: 'sm', flex: 5, wrap: true },\n    { type: 'text', text: 'x' + (c['數量'] || 1), size: 'sm', flex: 2, align: 'end', color: '#666666' }\n  ]\n}));\n\nreturn [{ json: {\n  _replyToken: trig.replyToken,\n  _alt_text: '購物車',\n  _flex: {\n    type: 'bubble',\n    body: {\n      type: 'box', layout: 'vertical', spacing: 'md',\n      contents: [\n        { type: 'text', text: '🛒 我的購物車', weight: 'bold', size: 'lg' },\n        { type: 'text', text: '共 ' + 購物車.length + ' 個品項', size: 'xs', color: '#999999' },\n        { type: 'separator' },\n        { type: 'box', layout: 'vertical', spacing: 'sm', contents: 每一列 }\n      ]\n    }\n  }\n}}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        400,
+        608
+      ],
+      "id": "d860edec-bcf5-519e-86c7-fb28b32588f7",
+      "name": "組裝購物車Flex"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.line.me/v2/bot/message/reply",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify(\n  $json._空的\n  ? { replyToken: $json._replyToken, messages: [{ type: 'text', text: $json._文字 }] }\n  : { replyToken: $json._replyToken, messages: [{ type: 'flex', altText: $json._alt_text, contents: $json._flex }] }\n) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        608,
+        608
+      ],
+      "id": "1416dc0f-086c-588d-957e-208b8813691b",
+      "name": "回覆購物車"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.line.me/v2/bot/message/reply",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  replyToken: $json.replyToken,\n  messages: [{\n    type: 'text',\n    text: '可以這樣跟我說：\\n\\n・商品清單\\u3000看看有什麼\\n・+商品名 數量\\u3000加入購物車\\n・購物車\\u3000看目前累積的品項'\n  }]\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        192,
+        912
+      ],
+      "id": "d211b6c4-906c-57b5-b54c-34a492156510",
+      "name": "回覆指令說明"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.line.me/v2/bot/message/reply",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  replyToken: $json.replyToken,\n  messages: [{\n    type: 'text',\n    text: '營業時間：週一至週五 10:00-19:00\\n週末公休'\n  }]\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        192,
+        752
+      ],
+      "id": "a09b3783-613e-53f3-a5e7-960017eb7428",
+      "name": "回覆營業時間"
+    },
+    {
+      "parameters": {
+        "url": "=https://api-data.line.me/v2/bot/message/{{ $json._圖片ID }}/content",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "id": "29addc3b-37ec-5049-acde-f935cc3c9ce0",
+      "name": "下載LINE圖片",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        192,
+        1088
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "image",
+        "operation": "analyze",
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-6-luna",
+          "mode": "id"
+        },
+        "text": "=你是代購系統的圖片辨識助手。\n\n請看這張商品照片，把裡面每一個商品抓出來：\n- name：商品名稱，至少兩個字\n- qty：數量。照片上手寫的「+1」「+2」就是數量，沒寫就填 1\n- price：價格。只填數字，不要逗號、不要貨幣符號\n\n價格判斷規則（很重要，請嚴格遵守）：\n1. 同一個標籤上如果同時出現「税込」和「本体」兩個價格，\n   永遠取「税込」那一個。\n   不管它字體比較小、位置比較下面、或是被括號包起來，都一樣取税込。\n   例：「本体 ¥990」「税込 ¥1,089」→ 取 1089\n   例：「本体価格 ¥1,280」「(税込 ¥1,408)」→ 取 1408\n2. 有刪除線的數字是原價，直接忽略\n3. 不要把日期、容量、重量、商品編號當成價格\n4. 真的找不到價格就填 0，不要用猜的\n\n如果這張照片看不出任何商品，items 請回空陣列。\n\n請只回傳 JSON，不要加任何說明文字，不要用程式碼區塊包起來。\n格式如下：\n{\"items\":[{\"name\":\"商品名稱\",\"qty\":1,\"price\":1089}]}",
+        "inputType": "base64",
+        "options": {
+          "maxTokens": 2000
+        }
+      },
+      "id": "da100179-cd7b-58a1-a90f-3825b76beb0c",
+      "name": "AI辨識商品",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        368,
+        1088
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// AI 回傳的是一串文字，要先變成程式看得懂的資料\nconst 事件 = $('展開事件').first().json;\nconst raw = $json.content || $json.text || '';\n\n// 兩道保險，因為 AI 不是每次都完全照 Prompt 走：\n// 1. 拿掉程式碼區塊的三個反引號\n// 2. 只取第一個 { 到最後一個 } 之間的內容\n//    （AI 偶爾會多寫一句「以下是分析結果：」，有這行就不會整包壞掉）\nlet 乾淨的 = String(raw).replace(/```json/g, '').replace(/```/g, '').trim();\nconst 頭 = 乾淨的.indexOf('{');\nconst 尾 = 乾淨的.lastIndexOf('}');\nif (頭 >= 0 && 尾 > 頭) 乾淨的 = 乾淨的.substring(頭, 尾 + 1);\n\nlet 結果;\ntry {\n  結果 = JSON.parse(乾淨的);\n} catch (err) {\n  結果 = { items: [] };\n}\n\nconst 商品清單 = 結果.items || [];\nconst 現在 = new Date().toISOString();\n\n// 一張照片可能有好幾樣商品\n// return 一個陣列，n8n 就會把它變成多筆 item，Google Sheets 才會寫成多列\nreturn 商品清單.map((商品, i) => {\n  const 數量 = Number(商品.qty) || 1;\n  // AI 有時候會回 \"1,089\" 這種帶逗號的字串\n  // Number(\"1,089\") 會得到 NaN，所以先把非數字的字元清掉\n  const 單價 = Number(String(商品.price ?? 0).replace(/[^0-9.]/g, '')) || 0;\n\n  return { json: {\n    項目編號: 'P' + Date.now() + '-' + (i + 1),\n    會員ID: 事件.source?.userId || '',\n    顯示名稱: '',\n    商品名稱: String(商品.name || '').trim(),\n    數量: 數量,\n    小計: 數量 * 單價,\n    備註: '照片辨識 單價' + 單價,\n    狀態: '未送出',\n    建立時間: 現在,\n    更新時間: 現在,\n    _replyToken: 事件.replyToken || ''\n  }};\n});"
+      },
+      "id": "03c9821a-8074-5585-9d22-fa87a0795ec7",
+      "name": "解析辨識結果",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        528,
+        1088
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/請換成你的試算表ID/edit",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "購物車",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "項目編號": "={{ $json['項目編號'] }}",
+            "會員ID": "={{ $json['會員ID'] }}",
+            "顯示名稱": "={{ $json['顯示名稱'] }}",
+            "商品名稱": "={{ $json['商品名稱'] }}",
+            "數量": "={{ $json['數量'] }}",
+            "小計": "={{ $json['小計'] }}",
+            "備註": "={{ $json['備註'] }}",
+            "狀態": "={{ $json['狀態'] }}",
+            "建立時間": "={{ $json['建立時間'] }}",
+            "更新時間": "={{ $json['更新時間'] }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "項目編號",
+              "displayName": "項目編號",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "會員ID",
+              "displayName": "會員ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "顯示名稱",
+              "displayName": "顯示名稱",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "商品名稱",
+              "displayName": "商品名稱",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "數量",
+              "displayName": "數量",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "小計",
+              "displayName": "小計",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "備註",
+              "displayName": "備註",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "狀態",
+              "displayName": "狀態",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "建立時間",
+              "displayName": "建立時間",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "更新時間",
+              "displayName": "更新時間",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "ec707c72-8d49-5673-a318-3f9fe752b59b",
+      "name": "寫入購物車（照片）",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        208,
+        1296
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// 把辨識結果組成一段文字回給顧客\n// 沒認出商品時，前面會傳一筆空資料過來，先濾掉\nconst 全部 = $('解析辨識結果').all().map(i => i.json).filter(p => p.商品名稱);\n\nif (全部.length === 0) {\n  return [{ json: {\n    _replyToken: $('展開事件').first().json.replyToken,\n    _文字: '這張照片我看不太出來有什麼商品耶\\n\\n麻煩把價格標籤拍清楚一點，或是直接輸入「+商品名 數量」'\n  }}];\n}\n\n// 試算表沒寫成功就照實說，不要讓顧客以為已經加入了\nif ($input.all().some(i => i.json.error)) {\n  return [{ json: {\n    _replyToken: 全部[0]._replyToken,\n    _文字: '照片有看懂，但系統忙碌沒有存成功\\n\\n麻煩等一下再傳一次'\n  }}];\n}\n\nconst 每一行 = 全部.map(商品 =>\n  '・' + 商品.商品名稱 + ' x' + 商品.數量 + '　NT$' + Number(商品.小計).toLocaleString()\n);\nconst 總計 = 全部.reduce((s, p) => s + (Number(p.小計) || 0), 0);\n\nreturn [{ json: {\n  _replyToken: 全部[0]._replyToken,\n  _文字: '幫你加進購物車了\\n\\n' + 每一行.join('\\n')\n       + '\\n─────────\\n合計 NT$' + 總計.toLocaleString()\n       + '\\n\\n如果有辨識錯的，輸入「購物車」可以查看'\n}}];"
+      },
+      "id": "4f69cae9-787e-5d6f-b3d6-3dd5d2d1c5ad",
+      "name": "組裝辨識回覆",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        400,
+        1296
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.line.me/v2/bot/message/reply",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ replyToken: $json._replyToken, messages: [{ type: 'text', text: $json._文字 }] }) }}",
+        "options": {}
+      },
+      "id": "7f6df4a7-472e-54af-a35b-7dca08d01c85",
+      "name": "回覆辨識結果",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        560,
+        1296
+      ]
+    }
+  ],
+  "connections": {
+    "LINE Webhook入口": {
+      "main": [
+        [
+          {
+            "node": "回傳200 OK",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "展開事件",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "展開事件": {
+      "main": [
+        [
+          {
+            "node": "讀取系統設定",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "讀取系統設定": {
+      "main": [
+        [
+          {
+            "node": "組裝系統設定",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "組裝系統設定": {
+      "main": [
+        [
+          {
+            "node": "意圖分流",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "意圖分流": {
+      "main": [
+        [
+          {
+            "node": "回覆歡迎訊息",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "讀取商品清單",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "解析商品與數量",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "讀取購物車",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "回覆營業時間",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "下載LINE圖片",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "回覆指令說明",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "讀取商品清單": {
+      "main": [
+        [
+          {
+            "node": "組裝商品Flex",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "組裝商品Flex": {
+      "main": [
+        [
+          {
+            "node": "回覆商品清單",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "解析商品與數量": {
+      "main": [
+        [
+          {
+            "node": "寫入購物車",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "寫入購物車": {
+      "main": [
+        [
+          {
+            "node": "組裝確認卡片",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "組裝確認卡片": {
+      "main": [
+        [
+          {
+            "node": "回覆加入成功",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "讀取購物車": {
+      "main": [
+        [
+          {
+            "node": "組裝購物車Flex",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "組裝購物車Flex": {
+      "main": [
+        [
+          {
+            "node": "回覆購物車",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "下載LINE圖片": {
+      "main": [
+        [
+          {
+            "node": "AI辨識商品",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI辨識商品": {
+      "main": [
+        [
+          {
+            "node": "解析辨識結果",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "解析辨識結果": {
+      "main": [
+        [
+          {
+            "node": "寫入購物車（照片）",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "寫入購物車（照片）": {
+      "main": [
+        [
+          {
+            "node": "組裝辨識回覆",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "組裝辨識回覆": {
+      "main": [
+        [
+          {
+            "node": "回覆辨識結果",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Taipei"
+  },
+  "pinData": {}
+}

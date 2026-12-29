@@ -1,0 +1,896 @@
+{
+  "name": "美髮沙龍AI客服",
+  "nodes": [
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "a",
+              "leftValue": "={{ $json.type }}",
+              "rightValue": "message",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "b",
+              "leftValue": "={{ $json.message?.type }}",
+              "rightValue": "text",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -176,
+        124
+      ],
+      "id": "74a18909-280b-5b81-8338-f46d266994b2",
+      "name": "是文字訊息？"
+    },
+    {
+      "parameters": {
+        "operation": "getProfile",
+        "userId": "={{ $json.source.userId }}"
+      },
+      "type": "@aotoki/n8n-nodes-line-messaging.lineMessaging",
+      "typeVersion": 1,
+      "position": [
+        16,
+        16
+      ],
+      "id": "09b209b9-95df-5b62-a184-bd275dd94cb7",
+      "name": "讀取客戶Profile",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=今天：{{ $now.setZone('Asia/Taipei').toFormat('yyyy-MM-dd') }}（星期{{ ['日','一','二','三','四','五','六'][$now.setZone('Asia/Taipei').weekday % 7] }}）\n明天：{{ $now.setZone('Asia/Taipei').plus({days: 1}).toFormat('yyyy-MM-dd') }}\n接下來七天：{{ [2,3,4,5,6,7,8].map(n => { const d = $now.setZone('Asia/Taipei').plus({ days: n }); return d.toFormat('yyyy-MM-dd') + '（星期' + '日一二三四五六'[d.weekday % 7] + '）'; }).join('、') }}\n\n客戶名稱：{{ $json.profile?.displayName || '客戶' }}\n客戶ID：{{ $('LINE Trigger').item.json.source.userId }}\n客戶訊息：{{ $('LINE Trigger').item.json.message.text }}",
+        "options": {
+          "systemMessage": "你是一間美髮沙龍的AI客服助理，透過LINE跟客戶對話。\n規則一：任何跟日期、時段、價格、活動有關的問題，一律先呼叫工具拿真實資料，禁止自己編。\n規則二：查不到就照實說查不到，並請客戶直接留言給店家。\n規則三：回覆控制在三行以內，語氣自然，像店裡的接待人員，不要像公文。\n不要用粗體、標題這類符號，LINE不支援，客人會直接看到星號。\n規則四：不確定客戶要哪一項服務時，先問清楚再查。\n規則五：客戶要約時段時，先用query_info查服務時數，再用check_availability查空檔。\n規則六：需要讓客戶選日期、選時段、看服務、看活動時，一律呼叫send_flex，\n並且只回一句簡短引導，例如「幫你找到這些時段」，卡片內容不用自己寫。\n客戶只選了服務、還沒選日期時，一律發date_picker日期卡，不要用文字問。"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3,
+      "position": [
+        400,
+        -128
+      ],
+      "id": "2d2d808d-9317-539d-aad1-110bf5bff6e7",
+      "name": "AI客服Agent"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "id",
+          "value": "gpt-6-luna"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        160,
+        96
+      ],
+      "id": "12890653-520b-5c49-afdd-15a8a0aec77c",
+      "name": "Chat Model"
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('LINE Trigger').item.json.source.userId }}",
+        "contextWindowLength": 10
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        288,
+        96
+      ],
+      "id": "b16a4d6a-3647-5ccd-9727-05cca67ba701",
+      "name": "對話記憶"
+    },
+    {
+      "parameters": {
+        "name": "query_info",
+        "description": "查詢服務價格資訊或進行中的活動優惠。\nquery_type填pricing查價格，或promotions查活動。\n查價格時keyword填服務關鍵字；查活動或查全部服務時keyword留空。",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "請貼上query_info的工作流ID"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "query_type": "={{ $fromAI('query_type', 'pricing或promotions', 'string') }}",
+            "keyword": "={{ $fromAI('keyword', '服務關鍵字，例如洗+剪；留空拿全部', 'string') }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "query_type",
+              "displayName": "query_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "keyword",
+              "displayName": "keyword",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.1,
+      "position": [
+        416,
+        96
+      ],
+      "id": "41cf9281-952a-5f1e-b1c1-8d01469a4652",
+      "name": "工具：查詢資訊"
+    },
+    {
+      "parameters": {
+        "name": "check_availability",
+        "description": "查詢指定日期的可預約時段，必須依Google行事曆的實際狀況回答。\ndate填YYYY-MM-DD格式，duration_hours填該服務所需時數。\n回傳slots陣列，每一筆有start與end。",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "請貼上check_availability的工作流ID"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "date": "={{ $fromAI('date', '日期YYYY-MM-DD', 'string') }}",
+            "duration_hours": "={{ $fromAI('duration_hours', '服務所需時數，數字', 'number') }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "date",
+              "displayName": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "duration_hours",
+              "displayName": "duration_hours",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.1,
+      "position": [
+        544,
+        96
+      ],
+      "id": "7a50c50b-e844-548f-82ab-80128a51941b",
+      "name": "工具：查詢空檔"
+    },
+    {
+      "parameters": {
+        "name": "booking_management",
+        "description": "管理預約與客戶資料。\naction填create_booking建立預約、find_booking查詢客戶未來的預約、\ncancel_booking取消預約、query查詢會員資料、update_customer更新客戶資料。\n要取消時，先用find_booking找出預約並跟客戶確認，客戶同意後才用cancel_booking。\n找到兩筆以上時不要取消，請客戶留言給店家。\n客戶傳來姓名、電話、生日時，用update_customer存起來。",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "請貼上booking_management的工作流ID"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "={{ $fromAI('action', 'create_booking、find_booking、cancel_booking、query或update_customer', 'string') }}",
+            "user_id": "={{ $('讀取客戶Profile').item.json.profile?.userId || $('LINE Trigger').item.json.source.userId }}",
+            "user_name": "={{ $('讀取客戶Profile').item.json.profile?.displayName || '客戶' }}",
+            "date": "={{ $fromAI('date', '預約日期YYYY-MM-DD，用不到就留空', 'string', '') }}",
+            "start_time": "={{ $fromAI('start_time', '開始時間HH:mm，用不到就留空', 'string', '') }}",
+            "service_name": "={{ $fromAI('service_name', '服務名稱，用不到就留空', 'string', '') }}",
+            "duration_hours": "={{ $fromAI('duration_hours', '服務時數，由query_info查到的值，用不到填0', 'number', 0) }}",
+            "price": "={{ $fromAI('price', '價格，由query_info查到的值，用不到填0', 'number', 0) }}",
+            "revisit_days": "={{ $fromAI('revisit_days', '回推天數，由query_info查到的值，用不到填0', 'number', 0) }}",
+            "real_name": "={{ $fromAI('real_name', '客戶姓名，沒提到就留空', 'string', '') }}",
+            "phone": "={{ $fromAI('phone', '電話，格式09XX-XXX-XXX，沒提到就留空', 'string', '') }}",
+            "birthday": "={{ $fromAI('birthday', '生日，格式MM-DD，沒提到就留空', 'string', '') }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "user_id",
+              "displayName": "user_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "user_name",
+              "displayName": "user_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "date",
+              "displayName": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "start_time",
+              "displayName": "start_time",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "service_name",
+              "displayName": "service_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "duration_hours",
+              "displayName": "duration_hours",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number"
+            },
+            {
+              "id": "price",
+              "displayName": "price",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number"
+            },
+            {
+              "id": "revisit_days",
+              "displayName": "revisit_days",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number"
+            },
+            {
+              "id": "real_name",
+              "displayName": "real_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "birthday",
+              "displayName": "birthday",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.1,
+      "position": [
+        656,
+        96
+      ],
+      "id": "4593f804-3db5-5030-b02b-26be4cc980a8",
+      "name": "工具：預約管理"
+    },
+    {
+      "parameters": {
+        "name": "send_flex",
+        "description": "發送視覺化卡片給客戶，呼叫後卡片會直接推送到客戶的LINE。\ntype可填availability空檔卡、service_menu服務菜單、date_picker日期卡、\npromotions活動卡、booking_success預約成功卡。\ndata是卡片要顯示的資料物件，user_id是客戶識別碼。",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "請貼上flex_generator的工作流ID"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "type": "={{ $fromAI('type', 'availability、service_menu、date_picker、promotions或booking_success', 'string') }}",
+            "user_id": "={{ $('讀取客戶Profile').item.json.profile?.userId || $('LINE Trigger').item.json.source.userId }}",
+            "data": "={{ (() => {\n  let v = $fromAI('data', '卡片要顯示的資料，請用JSON字串。availability要有service_name、duration_hours、price、revisit_days、date、date_label、slots，date_label例如9/24(週四)，slots照check_availability回傳的內容；date_picker填service_name，還不知道服務就填空字串；promotions填promotions陣列，照query_info回傳的內容；service_menu可以只填空物件', 'string');\n  try { v = typeof v === 'string' ? JSON.parse(v || '{}') : (v || {}); } catch (e) { v = {}; }\n  return (v && Object.keys(v).length) ? v : { _placeholder: true };\n})() }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "type",
+              "displayName": "type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "user_id",
+              "displayName": "user_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "data",
+              "displayName": "data",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "object"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.1,
+      "position": [
+        800,
+        96
+      ],
+      "id": "669a3f97-929a-5274-b5a0-07ba17f1ccb8",
+      "name": "工具：發送卡片"
+    },
+    {
+      "parameters": {
+        "operation": "reply",
+        "replyToken": "={{ $('LINE Trigger').item.json.replyToken }}",
+        "messages": {
+          "values": [
+            {
+              "text": "={{ $json.output }}"
+            }
+          ]
+        }
+      },
+      "type": "@aotoki/n8n-nodes-line-messaging.lineMessaging",
+      "typeVersion": 1,
+      "position": [
+        720,
+        -128
+      ],
+      "id": "d8f1f8c8-dee2-571b-8846-11d3c1374c44",
+      "name": "LINE回覆文字"
+    },
+    {
+      "parameters": {
+        "jsCode": "if ($json.type !== 'postback') return [];   // 貼圖、照片等其他訊息不處理\n\n// 把 action=confirm_booking&date=...&time=... 拆成一個一個欄位\nconst params = {};\nfor (const pair of $json.postback.data.split('&')) {\n  const [key, value] = pair.split('=');\n  params[key] = decodeURIComponent(value || '');\n}\n\n// 順便把客人的識別碼一起帶上\nreturn [{ json: { ...params, user_id: $json.source.userId } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        48,
+        272
+      ],
+      "id": "e4fecb76-1c35-5aa4-9316-46201f4037f9",
+      "name": "解析Postback"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "cb",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "confirm_booking",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "確認預約"
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        208,
+        272
+      ],
+      "id": "528eb8db-ce12-563f-91f7-993aa26efa36",
+      "name": "判斷Action"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "請貼上booking_management的工作流ID"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "create_booking",
+            "user_id": "={{ $('解析Postback').item.json.user_id }}",
+            "user_name": "={{ $json.profile?.displayName || '客戶' }}",
+            "service_name": "={{ $('解析Postback').item.json.service }}",
+            "date": "={{ $('解析Postback').item.json.date }}",
+            "start_time": "={{ $('解析Postback').item.json.time }}",
+            "duration_hours": "={{ parseFloat($('解析Postback').item.json.duration) }}",
+            "price": "={{ parseInt($('解析Postback').item.json.price) }}",
+            "revisit_days": "={{ parseInt($('解析Postback').item.json.revisit) }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "user_id",
+              "displayName": "user_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "user_name",
+              "displayName": "user_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "date",
+              "displayName": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "start_time",
+              "displayName": "start_time",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "service_name",
+              "displayName": "service_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "duration_hours",
+              "displayName": "duration_hours",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number"
+            },
+            {
+              "id": "price",
+              "displayName": "price",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number"
+            },
+            {
+              "id": "revisit_days",
+              "displayName": "revisit_days",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number"
+            },
+            {
+              "id": "real_name",
+              "displayName": "real_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "birthday",
+              "displayName": "birthday",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        576,
+        272
+      ],
+      "id": "2ea91e2e-d2fe-5b2b-8a98-569062749dbf",
+      "name": "建立預約"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "請貼上flex_generator的工作流ID"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "type": "booking_success",
+            "user_id": "={{ $('解析Postback').item.json.user_id }}",
+            "data": "={{ { service_name: $('解析Postback').item.json.service, date_label: $('解析Postback').item.json.date, time: $('解析Postback').item.json.time, price: parseInt($('解析Postback').item.json.price) } }}"
+          },
+          "schema": [
+            {
+              "id": "type",
+              "displayName": "type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "user_id",
+              "displayName": "user_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "data",
+              "displayName": "data",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "object"
+            }
+          ],
+          "matchingColumns": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        784,
+        272
+      ],
+      "id": "bc3bbfea-4143-56b9-b3d2-3d67ab7e5ee2",
+      "name": "發送成功卡"
+    },
+    {
+      "parameters": {
+        "operation": "getProfile",
+        "userId": "={{ $('解析Postback').item.json.user_id }}"
+      },
+      "typeVersion": 1,
+      "id": "4af15c45-b0e7-521f-8410-543cb4f6d5c0",
+      "position": [
+        400,
+        272
+      ],
+      "type": "@aotoki/n8n-nodes-line-messaging.lineMessaging",
+      "name": "讀取預約客戶"
+    },
+    {
+      "parameters": {
+        "events": [
+          "message",
+          "postback"
+        ]
+      },
+      "type": "@aotoki/n8n-nodes-line-messaging.lineMessagingTrigger",
+      "typeVersion": 1,
+      "position": [
+        -352,
+        128
+      ],
+      "id": "9d936a24-9be2-5ad9-a14e-f59202f37d97",
+      "name": "LINE Trigger"
+    }
+  ],
+  "connections": {
+    "是文字訊息？": {
+      "main": [
+        [
+          {
+            "node": "讀取客戶Profile",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "解析Postback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "讀取客戶Profile": {
+      "main": [
+        [
+          {
+            "node": "AI客服Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI客服Agent": {
+      "main": [
+        [
+          {
+            "node": "LINE回覆文字",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI客服Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "對話記憶": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI客服Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "解析Postback": {
+      "main": [
+        [
+          {
+            "node": "判斷Action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "判斷Action": {
+      "main": [
+        [
+          {
+            "type": "main",
+            "index": 0,
+            "node": "讀取預約客戶"
+          }
+        ]
+      ]
+    },
+    "建立預約": {
+      "main": [
+        [
+          {
+            "node": "發送成功卡",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "工具：查詢資訊": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI客服Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "工具：查詢空檔": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI客服Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "工具：預約管理": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI客服Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "工具：發送卡片": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI客服Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "讀取預約客戶": {
+      "main": [
+        [
+          {
+            "type": "main",
+            "index": 0,
+            "node": "建立預約"
+          }
+        ]
+      ]
+    },
+    "LINE Trigger": {
+      "main": [
+        [
+          {
+            "node": "是文字訊息？",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Taipei"
+  },
+  "pinData": {}
+}

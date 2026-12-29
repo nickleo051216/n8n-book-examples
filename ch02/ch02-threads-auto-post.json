@@ -1,0 +1,858 @@
+{
+  "name": "Threads-每日自動發文",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "6ead5f95-224d-5388-87dc-6b2e4e92de5c",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 想寫什麼主題，直接改這份清單。每天輪流用一個\nconst 主題清單 = [\n  '新手學n8n最常卡住的地方',\n  '一個小工具幫我省下的時間',\n  '上班族可以先自動化的一件小事',\n  '我用AI踩過的坑',\n  '自動化之後，多出來的時間拿去做什麼',\n];\nconst 今天 = $now.setZone('Asia/Taipei');\nconst 第幾天 = Math.floor(今天.startOf('day').toMillis() / 86400000);\n\nreturn [{ json: { 主題: 主題清單[第幾天 % 主題清單.length], 修改建議: '', 原文: '' } }];"
+      },
+      "id": "56a9b772-b5be-5103-9053-2419e7d131cd",
+      "name": "決定今天的主題",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "threads-publish",
+        "options": {}
+      },
+      "id": "1c7db9d6-a441-51ef-873c-f55e4cc5d6b4",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/請換成系統設定那份試算表的ID/edit",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "系統設定",
+          "mode": "name"
+        },
+        "options": {},
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "設定項目",
+              "lookupValue": "threads"
+            }
+          ]
+        }
+      },
+      "id": "5074eeae-48fe-5a11-abdc-f316018398d2",
+      "name": "讀Threads Token",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        220,
+        240
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/請換成系統設定那份試算表的ID/edit",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "草稿",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "ea72e64b-038e-5512-945d-c079378e3b68",
+      "name": "讀最新草稿",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        440,
+        240
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// 看手機傳回來的是哪一種指令\nconst event = $('Webhook').first().json.body?.events?.[0];\nif (!event || event.type !== 'message' || event.message?.type !== 'text') return [];\n\n// 只聽自己的話：不是收件人本人傳的，一律不理\nconst 我的ID = $('讀Threads Token').first().json['LINE收件人ID'];\nif (!我的ID || event.source?.userId !== 我的ID) return [];\n\n// 永遠只看最後一筆草稿。發過了就不會再發第二次\nconst 草稿 = $input.all().map(i => i.json).filter(r => r['草稿編號']);\nconst 最新 = 草稿[草稿.length - 1];\nconst 文字 = event.message.text.trim();\n\nlet 指令 = '';\nlet 修改建議 = '';\nif (/^(發布|yes)$/i.test(文字)) 指令 = '發布';\nelse if (文字 === '重新生成') 指令 = '重寫';\nelse if (/^修改[：:]/.test(文字)) { 指令 = '重寫'; 修改建議 = 文字.replace(/^修改[：:]\\s*/, ''); }\nelse return [];                       // 其他聊天內容不處理\n\nif (!最新 || 最新['狀態'] !== '待審核') 指令 = '沒有草稿';\n\nreturn [{ json: {\n  指令, 修改建議,\n  草稿編號: 最新?.['草稿編號'] || '',\n  主題: 最新?.['主題'] || '',\n  原文: 修改建議 ? 最新?.['內容'] || '' : '',\n  text: 最新?.['內容'] || ''\n} }];"
+      },
+      "id": "2d4a0f81-8d43-5a50-a968-8082f795a958",
+      "name": "解析指令",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c",
+                    "leftValue": "={{ $json.指令 }}",
+                    "rightValue": "發布",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "or"
+              },
+              "renameOutput": true,
+              "outputKey": "發布"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c",
+                    "leftValue": "={{ $json.指令 }}",
+                    "rightValue": "重寫",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "or"
+              },
+              "renameOutput": true,
+              "outputKey": "重寫"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c",
+                    "leftValue": "={{ $json.指令 }}",
+                    "rightValue": "沒有草稿",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "or"
+              },
+              "renameOutput": true,
+              "outputKey": "沒有草稿"
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "33086753-3be4-58df-a2f2-ebd593a73fb0",
+      "name": "判斷指令",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        880,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://graph.threads.net/v1.0/me/threads",
+        "options": {},
+        "method": "POST",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "media_type",
+              "value": "TEXT"
+            },
+            {
+              "name": "text",
+              "value": "={{ $json.text }}"
+            },
+            {
+              "name": "access_token",
+              "value": "={{ $('讀Threads Token').first().json.token }}"
+            }
+          ]
+        }
+      },
+      "id": "0fb78b2a-7375-537d-9f59-93079369c809",
+      "name": "建立媒體容器",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://graph.threads.net/v1.0/me/threads_publish",
+        "options": {},
+        "method": "POST",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "creation_id",
+              "value": "={{ $json.id }}"
+            },
+            {
+              "name": "access_token",
+              "value": "={{ $('讀Threads Token').first().json.token }}"
+            }
+          ]
+        }
+      },
+      "id": "11036c83-5b9b-563d-b511-a1ea87a3b816",
+      "name": "發布貼文",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 把這筆草稿改成「已發布」，同一篇就不會發兩次\nreturn [{ json: {\n  草稿編號: $('解析指令').first().json['草稿編號'],\n  狀態: '已發布',\n  發布時間: $now.setZone('Asia/Taipei').toFormat('yyyy-MM-dd HH:mm')\n} }];"
+      },
+      "id": "fac02638-11fc-5d9d-9838-a7d78f479519",
+      "name": "準備更新狀態",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/請換成系統設定那份試算表的ID/edit",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "草稿",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "草稿編號": "={{ $json['草稿編號'] }}",
+            "狀態": "={{ $json['狀態'] }}",
+            "發布時間": "={{ $json['發布時間'] }}"
+          },
+          "matchingColumns": [
+            "草稿編號"
+          ],
+          "schema": [
+            {
+              "id": "草稿編號",
+              "displayName": "草稿編號",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "主題",
+              "displayName": "主題",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "內容",
+              "displayName": "內容",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "字數",
+              "displayName": "字數",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "狀態",
+              "displayName": "狀態",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "建立時間",
+              "displayName": "建立時間",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "發布時間",
+              "displayName": "發布時間",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "4259fed9-b4aa-5f4f-a20a-d6a2294b9708",
+      "name": "標記已發布",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1760,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.line.me/v2/bot/message/push",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  to: $('讀Threads Token').first().json['LINE收件人ID'],\n  messages: [{ type: 'text', text: '✅ 已經發布到Threads' }]\n}) }}",
+        "options": {}
+      },
+      "id": "04ff8b45-3bb6-5af1-bd37-e896f9b2a7ee",
+      "name": "通知已發布",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.line.me/v2/bot/message/push",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  to: $('讀Threads Token').first().json['LINE收件人ID'],\n  messages: [{ type: 'text', text: '目前沒有待審核的貼文' }]\n}) }}",
+        "options": {}
+      },
+      "id": "8e4c7a27-1253-52f0-a237-e59b2786789f",
+      "name": "通知沒有草稿",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        440
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "請貼上Threads-核心產文邏輯的工作流ID"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "主題": "={{ $json.主題 }}",
+            "修改建議": "={{ $json.修改建議 }}",
+            "原文": "={{ $json.原文 }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "主題",
+              "displayName": "主題",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "修改建議",
+              "displayName": "修改建議",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "原文",
+              "displayName": "原文",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "ed073475-f985-5fb7-86e7-e718264b8004",
+      "name": "呼叫核心產文邏輯",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 幫這篇草稿編號，狀態先設成待審核\nconst now = $now.setZone('Asia/Taipei');\nreturn [{ json: {\n  草稿編號: 'T' + now.toFormat('yyyyMMddHHmmss'),\n  主題: $json['主題'],\n  內容: $json['內容'],\n  字數: $json['字數'],\n  狀態: '待審核',\n  建立時間: now.toFormat('yyyy-MM-dd HH:mm'),\n  發布時間: ''\n} }];"
+      },
+      "id": "f486e885-429d-5313-8eec-803a8b8f3b39",
+      "name": "整理草稿",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/請換成系統設定那份試算表的ID/edit",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "草稿",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "草稿編號": "={{ $json['草稿編號'] }}",
+            "主題": "={{ $json['主題'] }}",
+            "內容": "={{ $json['內容'] }}",
+            "字數": "={{ $json['字數'] }}",
+            "狀態": "={{ $json['狀態'] }}",
+            "建立時間": "={{ $json['建立時間'] }}",
+            "發布時間": "={{ $json['發布時間'] }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "草稿編號",
+              "displayName": "草稿編號",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "主題",
+              "displayName": "主題",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "內容",
+              "displayName": "內容",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "字數",
+              "displayName": "字數",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "狀態",
+              "displayName": "狀態",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "建立時間",
+              "displayName": "建立時間",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "發布時間",
+              "displayName": "發布時間",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "a47ee94b-df9a-5b80-add3-303ddc5bfb73",
+      "name": "存成草稿",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/請換成系統設定那份試算表的ID/edit",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "系統設定",
+          "mode": "name"
+        },
+        "options": {},
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "設定項目",
+              "lookupValue": "threads"
+            }
+          ]
+        }
+      },
+      "id": "537dc711-d117-51f0-a64c-3c44a66b7068",
+      "name": "讀收件人",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1100,
+        0
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.line.me/v2/bot/message/push",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  to: $json['LINE收件人ID'],\n  messages: [{ type: 'text', text:\n      '📝 今日Threads貼文預覽：\\n\\n' + $('整理草稿').first().json['內容']\n    + '\\n\\n（共' + $('整理草稿').first().json['字數'] + '字）'\n    + '\\n\\n📝 請回覆：'\n    + '\\n✅ 「發布」或「Yes」- 立即發布到Threads'\n    + '\\n🔄 「重新生成」- 生成新內容'\n    + '\\n📝 「修改：[你的建議]」- 根據建議調整內容'\n  }]\n}) }}",
+        "options": {}
+      },
+      "id": "0840e7ba-c9dc-5b23-ad5f-74fc1c823f94",
+      "name": "LINE OA推播審核",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "決定今天的主題",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "決定今天的主題": {
+      "main": [
+        [
+          {
+            "node": "呼叫核心產文邏輯",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "呼叫核心產文邏輯": {
+      "main": [
+        [
+          {
+            "node": "整理草稿",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "整理草稿": {
+      "main": [
+        [
+          {
+            "node": "存成草稿",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "存成草稿": {
+      "main": [
+        [
+          {
+            "node": "讀收件人",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "讀收件人": {
+      "main": [
+        [
+          {
+            "node": "LINE OA推播審核",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "讀Threads Token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "讀Threads Token": {
+      "main": [
+        [
+          {
+            "node": "讀最新草稿",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "讀最新草稿": {
+      "main": [
+        [
+          {
+            "node": "解析指令",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "解析指令": {
+      "main": [
+        [
+          {
+            "node": "判斷指令",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "判斷指令": {
+      "main": [
+        [
+          {
+            "node": "建立媒體容器",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "呼叫核心產文邏輯",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "通知沒有草稿",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "建立媒體容器": {
+      "main": [
+        [
+          {
+            "node": "發布貼文",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "發布貼文": {
+      "main": [
+        [
+          {
+            "node": "準備更新狀態",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "準備更新狀態": {
+      "main": [
+        [
+          {
+            "node": "標記已發布",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "標記已發布": {
+      "main": [
+        [
+          {
+            "node": "通知已發布",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Taipei"
+  },
+  "pinData": {}
+}
