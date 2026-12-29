@@ -13,7 +13,9 @@
    LINE userId在LINE Developers Console的Basic settings最下面，叫Your user ID，U開頭。
 2. 先匯入`ch02-threads-content.json`，「呼叫AI產文」選自己的OpenAI憑證，然後**發布**。
 3. 再匯入`ch02-threads-auto-post.json`。「呼叫核心產文邏輯」節點的Workflow選**By ID**，貼上第2步那條工作流的ID。
-4. 發布主流程，把Webhook節點的Production URL貼到LINE Developers Console。
+4. 主流程的Google Sheets節點選自己的Google憑證；三個呼叫LINE的節點選Header Auth憑證，建法跟書上第4章4-2節一樣。
+5. 發布主流程，把Webhook節點的Production URL貼到LINE Developers Console。
+6. 手動測試時，點「Execute」右邊的小箭頭，選**From Schedule Trigger**。直接按Execute，跑的是Webhook那條，會一直等。
 
 > **工作流ID在哪裡？** 打開那條工作流，看網址：`/workflow/`後面那一段就是。
 >
