@@ -1,5 +1,5 @@
 {
-  "name": "CH04 LINE OA接單機器人（練習完成版）",
+  "name": "【教學版】CH04 LINE OA接單機器人（練習完成版）",
   "nodes": [
     {
       "parameters": {
@@ -11,11 +11,13 @@
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [
-        -816,
-        256
+        -688,
+        624
       ],
       "id": "12fda00b-cb81-5fe5-8588-6d19be24d4c6",
-      "name": "LINE Webhook入口"
+      "name": "LINE Webhook入口",
+      "notesInFlow": true,
+      "notes": "LINE會把訊息POST到這裡"
     },
     {
       "parameters": {
@@ -28,11 +30,13 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1,
       "position": [
-        -592,
-        240
+        -464,
+        512
       ],
       "id": "4947bec5-a593-5dd8-a780-fb9158df4420",
-      "name": "回傳200 OK"
+      "name": "回傳200 OK",
+      "notesInFlow": true,
+      "notes": "先簽收，避免LINE重送"
     },
     {
       "parameters": {
@@ -41,11 +45,13 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -592,
-        384
+        -464,
+        736
       ],
       "id": "2155f340-d3a3-5b9f-aed7-5f94a4884a54",
-      "name": "展開事件"
+      "name": "展開事件",
+      "notesInFlow": true,
+      "notes": "洗乾淨文字，存成 _訊息文字"
     },
     {
       "parameters": {
@@ -64,11 +70,13 @@
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4,
       "position": [
-        -384,
-        384
+        -272,
+        736
       ],
       "id": "e4e44192-01a7-5993-badc-a3271bdc2ebb",
-      "name": "讀取系統設定"
+      "name": "讀取系統設定",
+      "notesInFlow": true,
+      "notes": "改這裡：貼網址"
     },
     {
       "parameters": {
@@ -77,11 +85,13 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -160,
-        144
+        -272,
+        512
       ],
       "id": "9efbf5b9-9d57-5365-81fe-cfe2657b53d4",
-      "name": "組裝系統設定"
+      "name": "組裝系統設定",
+      "notesInFlow": true,
+      "notes": "設定夾一份在每封信上"
     },
     {
       "parameters": {
@@ -272,11 +282,13 @@
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3,
       "position": [
-        -160,
-        640
+        -80,
+        624
       ],
       "id": "4df16f57-0d66-5a73-94a6-f431a6cbef22",
-      "name": "意圖分流"
+      "name": "意圖分流",
+      "notesInFlow": true,
+      "notes": "總機小姐：看訊息決定轉給誰"
     },
     {
       "parameters": {
@@ -293,10 +305,12 @@
       "typeVersion": 4.2,
       "position": [
         192,
-        80
+        96
       ],
       "id": "c2c48008-9305-51e0-8403-fb0ba822c256",
-      "name": "回覆歡迎訊息"
+      "name": "回覆歡迎訊息",
+      "notesInFlow": true,
+      "notes": "改這裡：選 LINE OA 憑證"
     },
     {
       "parameters": {
@@ -316,10 +330,12 @@
       "typeVersion": 4,
       "position": [
         192,
-        224
+        272
       ],
       "id": "359dc3f3-4d4e-5d01-a624-b63e1ade78e0",
       "name": "讀取商品清單",
+      "notesInFlow": true,
+      "notes": "改這裡：貼網址",
       "alwaysOutputData": true
     },
     {
@@ -330,10 +346,12 @@
       "typeVersion": 2,
       "position": [
         400,
-        224
+        272
       ],
       "id": "ab28d93c-456d-53ee-8683-3e30863388dc",
-      "name": "組裝商品Flex"
+      "name": "組裝商品Flex",
+      "notesInFlow": true,
+      "notes": "卡片在這裡組出來"
     },
     {
       "parameters": {
@@ -349,11 +367,13 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        624,
-        224
+        608,
+        272
       ],
       "id": "8bbfd515-276a-5e7b-88bb-04b4d15d81ab",
-      "name": "回覆商品清單"
+      "name": "回覆商品清單",
+      "notesInFlow": true,
+      "notes": "改這裡：選 LINE OA 憑證"
     },
     {
       "parameters": {
@@ -363,10 +383,12 @@
       "typeVersion": 2,
       "position": [
         192,
-        384
+        448
       ],
       "id": "7d813c1a-93ce-582a-912b-5333cbab10ce",
-      "name": "解析商品與數量"
+      "name": "解析商品與數量",
+      "notesInFlow": true,
+      "notes": "+A牌精華液 2 → 品名+數量"
     },
     {
       "parameters": {
@@ -505,10 +527,12 @@
       "typeVersion": 4.7,
       "position": [
         400,
-        384
+        448
       ],
       "id": "f2bcc76c-20ae-5065-9864-f23cd40cf135",
-      "name": "寫入購物車"
+      "name": "寫入購物車",
+      "notesInFlow": true,
+      "notes": "改這裡：貼網址"
     },
     {
       "parameters": {
@@ -517,8 +541,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        624,
-        384
+        608,
+        448
       ],
       "id": "a1177e6c-8ffe-5313-a891-e159f8d3ba0e",
       "name": "組裝確認卡片"
@@ -537,11 +561,13 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        848,
-        384
+        816,
+        448
       ],
       "id": "73aa3755-c287-5f09-9163-15d0a557245b",
-      "name": "回覆加入成功"
+      "name": "回覆加入成功",
+      "notesInFlow": true,
+      "notes": "改這裡：選 LINE OA 憑證"
     },
     {
       "parameters": {
@@ -569,10 +595,12 @@
       "typeVersion": 4,
       "position": [
         192,
-        544
+        624
       ],
       "id": "bb7c00c2-8756-5ed8-8f90-11698a50789f",
       "name": "讀取購物車",
+      "notesInFlow": true,
+      "notes": "改這裡：貼網址。務必保留篩選，否則會看到別人的購物車",
       "alwaysOutputData": true
     },
     {
@@ -583,7 +611,7 @@
       "typeVersion": 2,
       "position": [
         400,
-        544
+        624
       ],
       "id": "d860edec-bcf5-519e-86c7-fb28b32588f7",
       "name": "組裝購物車Flex"
@@ -603,10 +631,12 @@
       "typeVersion": 4.2,
       "position": [
         608,
-        544
+        624
       ],
       "id": "1416dc0f-086c-588d-957e-208b8813691b",
-      "name": "回覆購物車"
+      "name": "回覆購物車",
+      "notesInFlow": true,
+      "notes": "改這裡：選 LINE OA 憑證"
     },
     {
       "parameters": {
@@ -623,10 +653,12 @@
       "typeVersion": 4.2,
       "position": [
         192,
-        1232
+        1328
       ],
       "id": "d211b6c4-906c-57b5-b54c-34a492156510",
-      "name": "回覆指令說明"
+      "name": "回覆指令說明",
+      "notesInFlow": true,
+      "notes": "不認識的訊息走這裡。改這裡：選 LINE OA 憑證"
     },
     {
       "parameters": {
@@ -643,10 +675,12 @@
       "typeVersion": 4.2,
       "position": [
         192,
-        752
+        800
       ],
       "id": "a09b3783-613e-53f3-a5e7-960017eb7428",
-      "name": "回覆營業時間"
+      "name": "回覆營業時間",
+      "notesInFlow": true,
+      "notes": "新增的分支。改這裡：選 LINE OA 憑證"
     },
     {
       "parameters": {
@@ -663,10 +697,12 @@
       "typeVersion": 4.2,
       "position": [
         192,
-        912
+        976
       ],
       "id": "50601711-fb13-5477-9134-9b189c9454d8",
-      "name": "回覆聯絡方式"
+      "name": "回覆聯絡方式",
+      "notesInFlow": true,
+      "notes": "新增的分支。改這裡：選 LINE OA 憑證"
     },
     {
       "parameters": {
@@ -683,10 +719,12 @@
       "typeVersion": 4.2,
       "position": [
         192,
-        1072
+        1152
       ],
       "id": "09d0962f-ad63-55e8-9bf4-236914d285de",
-      "name": "回覆使用說明"
+      "name": "回覆使用說明",
+      "notesInFlow": true,
+      "notes": "新增的分支。改這裡：選 LINE OA 憑證"
     }
   ],
   "connections": {
