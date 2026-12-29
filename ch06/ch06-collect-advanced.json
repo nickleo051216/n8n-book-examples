@@ -26,8 +26,27 @@
     },
     {
       "parameters": {
-        "url": "https://data.ntpc.gov.tw/api/datasets/18d62577-1d5f-4967-ab9c-d71faba8cde1/json?page=0&size=500",
-        "options": {}
+        "url": "https://data.ntpc.gov.tw/api/datasets/18d62577-1d5f-4967-ab9c-d71faba8cde1/json?size=1000",
+        "options": {
+          "pagination": {
+            "pagination": {
+              "paginationMode": "updateAParameterInEachRequest",
+              "parameters": {
+                "parameters": [
+                  {
+                    "type": "qs",
+                    "name": "page",
+                    "value": "={{ 40 + $pageCount }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ $response.body.length < 1000 }}",
+              "limitPagesFetched": true,
+              "maxRequests": 20
+            }
+          }
+        }
       },
       "id": "a0bde956-56c0-563e-98d3-1883f2d450c6",
       "name": "撈租賃資料",
@@ -40,7 +59,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const 行政區 = '板橋區';                    // 換成你要查的行政區\n\n// 全形數字轉半形\nconst half = s => String(s || '').replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));\n\nconst rows = $input.all().flatMap(i => Array.isArray(i.json) ? i.json : [i.json]);\nconst 路名規則 = new RegExp('^(新北市)?' + 行政區 + '\\\\D*?(?:路|街|大道)(?:[一二三四五六七八九十]+段)?');\nconst out = [];\n\nfor (const r of rows) {\n  if (r.district !== 行政區) continue;                    // 只留一個行政區\n  const addr = half(r.rps02);\n  if (!addr || addr.includes('地號')) continue;           // 純土地沒有門牌\n  const m = addr.match(路名規則);                         // 門牌去掉，只留到路名\n  if (!m) continue;\n  const rent = Number(r.rps22_amountsunitdollars);\n  if (!rent) continue;                                    // 租金是0就丟掉\n\n  const road = (m[1] ? '' : '新北市') + m[0];\n  const d = String(r.rps07_yyymmddroc || '').padStart(7, '0');   // 民國年月日\n  out.push({ json: {\n    路名: road,\n    查詢用: road.replace('新北市', ''),\n    日期: (Number(d.slice(0, 3)) + 1911) + '-' + d.slice(3, 5) + '-' + d.slice(5, 7),\n    租金: rent,\n    坪數: Math.round(Number(r.rps15_area) * 0.3025 * 10) / 10,   // 平方公尺換算成坪\n    型態: r.rps11,\n    房間數: Number(r.rps16_quantity) || 0,\n    編號: r.rps28                                         // 每筆租約自己的編號，不會重複\n  } });\n}\nreturn out;"
+        "jsCode": "const 行政區 = '板橋區';                    // 換成你要查的行政區\nconst 最多幾筆 = 100;                       // 只留最新的，避免一次查太多座標\n\n// 全形數字轉半形\nconst half = s => String(s || '').replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));\n\nconst rows = $input.all().flatMap(i => Array.isArray(i.json) ? i.json : [i.json]);\nconst 路名規則 = new RegExp('^(新北市)?' + 行政區 + '\\\\D*?(?:路|街|大道)(?:[一二三四五六七八九十]+段)?');\nconst out = [];\n\nfor (const r of rows) {\n  if (r.district !== 行政區) continue;                    // 只留一個行政區\n  const addr = half(r.rps02);\n  if (!addr || addr.includes('地號')) continue;           // 純土地沒有門牌\n  const m = addr.match(路名規則);                         // 門牌去掉，只留到路名\n  if (!m) continue;\n  const rent = Number(r.rps22_amountsunitdollars);\n  if (!rent) continue;                                    // 租金是0就丟掉\n\n  const road = (m[1] ? '' : '新北市') + m[0];\n  const d = String(r.rps07_yyymmddroc || '').padStart(7, '0');   // 民國年月日\n  out.push({ json: {\n    路名: road,\n    查詢用: road.replace('新北市', ''),\n    日期: (Number(d.slice(0, 3)) + 1911) + '-' + d.slice(3, 5) + '-' + d.slice(5, 7),\n    租金: rent,\n    坪數: Math.round(Number(r.rps15_area) * 0.3025 * 10) / 10,   // 平方公尺換算成坪\n    型態: r.rps11,\n    房間數: Number(r.rps16_quantity) || 0,\n    編號: r.rps28                                         // 每筆租約自己的編號，不會重複\n  } });\n}\n// 資料是從舊排到新，所以先排序，再留下最新的\nout.sort((a, b) => b.json.日期.localeCompare(a.json.日期));\nreturn out.slice(0, 最多幾筆);"
       },
       "id": "9566301a-990d-59d6-8a40-794751e18b33",
       "name": "整理資料",

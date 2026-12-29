@@ -106,7 +106,26 @@
     {
       "parameters": {
         "url": "=https://graph.threads.net/v1.0/{{ $json.postId }}/conversation",
-        "options": {},
+        "options": {
+          "pagination": {
+            "pagination": {
+              "paginationMode": "updateAParameterInEachRequest",
+              "parameters": {
+                "parameters": [
+                  {
+                    "type": "qs",
+                    "name": "after",
+                    "value": "={{ $response.body?.paging?.cursors?.after }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !$response.body.data?.length || !$response.body.paging?.cursors?.after }}",
+              "limitPagesFetched": true,
+              "maxRequests": 10
+            }
+          }
+        },
         "sendQuery": true,
         "queryParameters": {
           "parameters": [
@@ -132,7 +151,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// 第一道關卡：篩出「候選留言」\nconst WINDOW_MS = 3 * 24 * 60 * 60 * 1000;   // 安全上限：只處理近3天\nconst myAccount = '你的帳號'.toLowerCase();    // ← 改成自己的Threads帳號，不含@\n\nconst replies = $input.first().json.data || [];\nconst out = [];\n\nfor (const r of replies) {\n  const text = (r.text || '').trim();\n  if (!text) continue;                                          // 跳過空白\n  if ((r.username || '').toLowerCase() === myAccount) continue; // 跳過自己\n  const ts = r.timestamp ? Date.parse(r.timestamp) : Date.now();\n  if (Date.now() - ts > WINDOW_MS) continue;                    // 只留近3天\n  out.push({ json: { replyId: r.id, text, username: r.username } });\n}\n\nreturn out;"
+        "jsCode": "// 第一道關卡：篩出「候選留言」\nconst WINDOW_MS = 3 * 24 * 60 * 60 * 1000;   // 安全上限：只處理近3天\nconst myAccount = '你的帳號'.toLowerCase();    // ← 改成自己的Threads帳號，不含@\n\n// 留言多的時候會分成好幾頁，全部合在一起看\nconst replies = $input.all().flatMap(i => i.json.data || []);\nconst out = [];\n\nfor (const r of replies) {\n  const text = (r.text || '').trim();\n  if (!text) continue;                                          // 跳過空白\n  if ((r.username || '').toLowerCase() === myAccount) continue; // 跳過自己\n  const ts = r.timestamp ? Date.parse(r.timestamp) : Date.now();\n  if (Date.now() - ts > WINDOW_MS) continue;                    // 只留近3天\n  out.push({ json: { replyId: r.id, text, username: r.username } });\n}\n\nreturn out;"
       },
       "id": "85f7ee2b-1b9a-5457-9ef9-e352c5bdf1ff",
       "name": "過濾新留言",

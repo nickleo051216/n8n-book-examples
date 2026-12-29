@@ -2,7 +2,8 @@
 const WINDOW_MS = 3 * 24 * 60 * 60 * 1000;   // 安全上限：只處理近3天
 const myAccount = '你的帳號'.toLowerCase();    // ← 改成自己的Threads帳號，不含@
 
-const replies = $input.first().json.data || [];
+// 留言多的時候會分成好幾頁，全部合在一起看
+const replies = $input.all().flatMap(i => i.json.data || []);
 const out = [];
 
 for (const r of replies) {

@@ -44,6 +44,22 @@
 | 讀Threads Token、讀收件人、寫回系統設定 | 系統設定 |
 | 讀最新草稿、存成草稿、標記已發布 | 草稿 |
 
+## 要複製的網址
+
+把短期Token換成60天長效Token（中文的地方換成自己的）：
+
+```
+https://graph.threads.net/access_token?grant_type=th_exchange_token&client_secret=你的App Secret&access_token=你的短期Token
+```
+
+查自己的Threads使用者ID：
+
+```
+https://graph.threads.net/v1.0/me?fields=id,username&access_token=你的Token
+```
+
+這兩串網址裡有金鑰，會留在瀏覽器的瀏覽紀錄裡。請用無痕視窗開，也不要截圖或傳給別人。
+
 ## 它怎麼判斷要不要發
 
 - 只聽「系統設定」裡那個LINE userId的話，別人傳「發布」不會有反應。
